@@ -14,7 +14,8 @@ public sealed partial class CollaborationApi
     public async Task WatchMeetingAsync(string locator, CancellationToken ct = default)
     {
         await StopWatchingMeetingAsync();
-        var connection = new HubConnectionBuilder().WithUrl(config.ServerUrl.TrimEnd('/') + "/meetinghub", options => options.AccessTokenProvider = () => Task.FromResult<string?>(auth.AccessToken)).WithAutomaticReconnect().Build();
+        var server = config.ServerUrl;
+        var connection = new HubConnectionBuilder().WithUrl(server.TrimEnd('/') + "/meetinghub", options => options.AccessTokenProvider = () => auth.GetCurrentCredentialAsync(server)).WithAutomaticReconnect().Build();
         meetingConnection = connection; watchedMeeting = locator;
         meetingLifetime = new CancellationTokenSource();
         connection.On<string>("MeetingChanged", changed => { if (changed == locator) MeetingChanged?.Invoke(locator); });
