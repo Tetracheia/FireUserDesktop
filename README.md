@@ -22,7 +22,7 @@ On Linux install the X11/XTest development packages (`libx11-dev libxtst-dev`).
 Build on the intended operating system and architecture. In VS Code, open the
 desktop repository folder and run **Build Fire User Connect** with the default
 build shortcut. It runs the Debug project build, including the native CMake
-targets. Use Azure Repos as the primary Git remote for this checkout.
+targets. Use GitHub as the Git remote for this checkout.
 
 From a terminal, build and run Release with:
 

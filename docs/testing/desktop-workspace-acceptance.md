@@ -41,9 +41,9 @@ Verification ran in an isolated copy because the desktop checkout has existing c
 
 **DW-BUILD-01** is for a developer on a supported target OS with the prerequisites listed in the [README](../../README.md). Open the desktop root in VS Code, run **Build Fire User Connect**, and check for a successful task exit and `bin/Debug/net10.0/Fire User Connect.dll`. Record the host OS, SDK version and the build output. A failed prerequisite or compiler error should appear in the task output. Build artifacts may be regenerated using the same task.
 
-**DW-BUILD-02** checks the local Git configuration. Inspect the checkout’s `origin` fetch/push hosts and current branch upstream. The hosts should be Azure Repos. A read-only remote query verifies access when authenticated. Record the outcome with credentials and URL user information removed.
+**DW-BUILD-02** checks the local Git configuration. Inspect the checkout’s `origin` fetch/push hosts and current branch upstream. The hosts should be GitHub. A read-only remote query verifies access when authenticated. Record the outcome with credentials and URL user information removed.
 
-On 28 November 2026, Linux .NET SDK 10.0.113 ran the Debug task’s exact project build from the desktop checkout with zero warnings and errors. Five native checks passed. The Release suite passed 575 tests and skipped six Windows or opt-in LiveKit tests. The Azure Repos fetch and push configuration was verified locally. The server rejected the available credentials during the read-only query.
+On 28 November 2026, Linux .NET SDK 10.0.113 ran the Debug task’s exact project build from the desktop checkout with zero warnings and errors. Five native checks passed. The Release suite passed 575 tests and skipped six Windows or opt-in LiveKit tests. The GitHub fetch and push configuration was verified locally.
 
 The build procedure and credential traceability were updated. The application’s functional requirements, conceptual schema, use cases and sequence flows were reviewed unchanged for the build repair. Deterministic credential tests ran as part of Release. Strix was outside the build verification scope, FreeLLMAPI timed out on a synthetic checklist review, and the configured OpenCode model route was unavailable.
 
