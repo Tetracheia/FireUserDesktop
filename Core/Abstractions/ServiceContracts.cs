@@ -20,6 +20,13 @@ public interface IConfigurationService
 {
     string ServerUrl { get; set; }
     string? SavedRefreshToken { get; set; }
+    string? ReadRefreshToken(string origin) => ServerUrl == origin ? SavedRefreshToken : null;
+    bool SetRefreshToken(string origin, string? token)
+    {
+        if (ServerUrl != origin) return false;
+        SavedRefreshToken = token;
+        return true;
+    }
     string? SavedEmail { get; set; }
     bool IsDarkMode { get; set; }
     void Save();

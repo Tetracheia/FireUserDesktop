@@ -18,3 +18,13 @@ Conceptual schema: reviewed unchanged domain, local persistence impact documente
 ## Desktop chat recency and timeline
 
 Conversation recency, stable selection and chronological history merge use `ViewModels/ChatViewModel.cs`. Conversation row readability and action access use `Views/ChatView.axaml`. Functional and usability acceptance is recorded in [Desktop chat ordering and conversation rows](../native-collaboration.md#desktop-chat-ordering-and-conversation-rows). Conceptual schema, use cases and sequence flows were reviewed unchanged.
+
+## Desktop session restore
+
+| Requirement | Implementation | Verification |
+| --- | --- | --- |
+| FR-DESK-RESUME | `MainViewModel.TryAutoLoginAsync`, origin-bound storage in `ConfigurationService`, startup rotation in `AuthService` | `RestartRestoresAndRotatesTheRefreshTokenUntilTheServerRejectsIt`, UAT-RESUME-01 |
+| FR-DESK-RENEW | Serialized access-token renewal and replacement of the vault value on successful rotation | `ScheduledRefreshRetriesTemporaryFailureAndSavesItsSuccessor`, UAT-RESUME-02 |
+| NFR-DESK-VAULT | Use the current user’s OS vault and clear the settings handle on sign-out, origin change, or server rejection | `VaultCredentialIsScopedToTheOriginAndRemovedOnSignedOutLogout`, `FailedVaultWriteClearsTheOldRefreshTokenFromRestartButKeepsTheCurrentSession`, UAT-RESUME-03 |
+
+See [desktop auto-login acceptance](../testing/desktop-autologin.md) for the sequence and verification boundaries. The server-side credential schema and authorization model were reviewed unchanged.

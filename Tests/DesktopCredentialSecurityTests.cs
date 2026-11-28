@@ -27,6 +27,141 @@ public sealed class DesktopCredentialSecurityTests : IDisposable
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => respond(request);
     }
 
+    private sealed class TestVault : IRefreshCredentialStore
+    {
+        private readonly Dictionary<string, string> _credentials = new();
+        public int Count => _credentials.Count;
+        public bool AcceptWrites { get; set; } = true;
+        public string? Read(string key) => _credentials.GetValueOrDefault(key);
+        public bool Write(string key, string token)
+        {
+            if (!AcceptWrites) return false;
+            _credentials[key] = token;
+            return true;
+        }
+        public void Delete(string key) => _credentials.Remove(key);
+    }
+
+    [Fact]
+    public async Task RestartRestoresAndRotatesTheRefreshTokenUntilTheServerRejectsIt()
+    {
+        var vault = new TestVault();
+        var sent = new List<string>();
+        using var client = new HttpClient(new Handler(async request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/Login", StringComparison.Ordinal))
+                return Tokens("fixture-refresh-1");
+
+            var refresh = JsonSerializer.Deserialize<string>(await request.Content!.ReadAsStringAsync());
+            sent.Add(refresh!);
+            return sent.Count == 1 ? Tokens("fixture-refresh-2") : new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        }));
+
+        var first = new AuthService(new ConfigurationService(ConfigPath, vault), client);
+        Assert.True((await first.LoginAsync("fixture@example.invalid", "synthetic-password")).Success);
+        Assert.Equal(1, vault.Count);
+        Assert.DoesNotContain("fixture-refresh-1", File.ReadAllText(ConfigPath));
+        Assert.DoesNotContain(first.AccessToken!, File.ReadAllText(ConfigPath));
+
+        var restarted = new AuthService(new ConfigurationService(ConfigPath, vault), client);
+        Assert.True(await restarted.RefreshTokenAsync());
+        Assert.True(restarted.IsAuthenticated);
+        Assert.Equal("fixture-refresh-2", new ConfigurationService(ConfigPath, vault).SavedRefreshToken);
+        Assert.Equal(1, vault.Count);
+        Assert.DoesNotContain("fixture-refresh-2", File.ReadAllText(ConfigPath));
+
+        var expired = new AuthService(new ConfigurationService(ConfigPath, vault), client);
+        Assert.False(await expired.RefreshTokenAsync());
+        Assert.Equal(new[] { "fixture-refresh-1", "fixture-refresh-2" }, sent);
+        Assert.Equal(0, vault.Count);
+        Assert.Null(new ConfigurationService(ConfigPath, vault).SavedRefreshToken);
+    }
+
+    [Fact]
+    public async Task VaultCredentialIsScopedToTheOriginAndRemovedOnSignedOutLogout()
+    {
+        var vault = new TestVault();
+        var config = new ConfigurationService(ConfigPath, vault);
+        var original = config.ServerUrl;
+        config.SavedRefreshToken = "synthetic-original";
+        config.ServerUrl = "https://other.invalid";
+        Assert.False(config.SetRefreshToken(original, "late-response"));
+        Assert.Equal(0, vault.Count);
+        Assert.Null(new ConfigurationService(ConfigPath, vault).SavedRefreshToken);
+
+        config.SavedRefreshToken = "synthetic-other";
+        using var client = new HttpClient(new Handler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK))));
+        await new AuthService(new ConfigurationService(ConfigPath, vault), client).LogoutAsync();
+        Assert.Equal(0, vault.Count);
+        Assert.Null(new ConfigurationService(ConfigPath, vault).SavedRefreshToken);
+    }
+
+    [Fact]
+    public void FailedVaultWriteClearsTheOldRefreshTokenFromRestartButKeepsTheCurrentSession()
+    {
+        var vault = new TestVault();
+        var config = new ConfigurationService(ConfigPath, vault);
+        config.SavedRefreshToken = "synthetic-original";
+        vault.AcceptWrites = false;
+        config.SavedRefreshToken = "synthetic-successor";
+        Assert.Equal("synthetic-successor", config.SavedRefreshToken);
+        Assert.Null(new ConfigurationService(ConfigPath, vault).SavedRefreshToken);
+        Assert.Equal(0, vault.Count);
+        Assert.DoesNotContain("synthetic-successor", File.ReadAllText(ConfigPath));
+    }
+
+    private sealed class RefreshClock : TimeProvider
+    {
+        public sealed record Scheduled(TimerCallback Callback, object? State, TimeSpan Delay) : ITimer
+        {
+            public void Fire() => Callback(State);
+            public bool Change(TimeSpan dueTime, TimeSpan period) => false;
+            public void Dispose() { }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+
+        private readonly System.Threading.Channels.Channel<Scheduled> _scheduled =
+            global::System.Threading.Channels.Channel.CreateUnbounded<Scheduled>();
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new Scheduled(callback, state, dueTime);
+            _scheduled.Writer.TryWrite(timer);
+            return timer;
+        }
+
+        public async Task<Scheduled> Next() =>
+            await _scheduled.Reader.ReadAsync(TestContext.Current.CancellationToken)
+                .AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task ScheduledRefreshRetriesTemporaryFailureAndSavesItsSuccessor()
+    {
+        var clock = new RefreshClock();
+        var vault = new TestVault();
+        var config = new ConfigurationService(ConfigPath, vault);
+        var calls = new List<string>();
+        using var client = new HttpClient(new Handler(async request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/Login", StringComparison.Ordinal))
+                return Tokens("timer-initial");
+            calls.Add(JsonSerializer.Deserialize<string>(await request.Content!.ReadAsStringAsync())!);
+            return calls.Count == 1 ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : Tokens("timer-next");
+        }));
+
+        var auth = new AuthService(config, client, timeProvider: clock);
+        Assert.True((await auth.LoginAsync("fixture@example.invalid", "synthetic")).Success);
+        (await clock.Next()).Fire();
+        var retry = await clock.Next();
+        Assert.Equal(TimeSpan.FromSeconds(30), retry.Delay);
+        Assert.Equal("timer-initial", new ConfigurationService(ConfigPath, vault).SavedRefreshToken);
+        retry.Fire();
+        await clock.Next();
+        Assert.Equal(new[] { "timer-initial", "timer-initial" }, calls);
+        Assert.Equal("timer-next", new ConfigurationService(ConfigPath, vault).SavedRefreshToken);
+    }
+
     [Fact]
     public void Configuration_PersistsPreferencesButNeverRefreshCredentials()
     {

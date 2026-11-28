@@ -78,7 +78,8 @@ public partial class MainViewModel : ViewModelBase
         loginVm.LoginSucceeded += OnLoginSucceeded;
         _currentView = loginVm;
 
-        _ = TryAutoLoginAsync();
+        _authService.AuthenticationStateChanged += OnAuthenticationStateChanged;
+        _ = TryAutoLoginAsync(loginVm);
     }
 
     // Parameterless constructor for XAML design-time preview
@@ -98,16 +99,25 @@ public partial class MainViewModel : ViewModelBase
         _currentView = new LoginViewModel(_authService, _configService);
     }
 
-    private async Task TryAutoLoginAsync()
+    private async Task TryAutoLoginAsync(LoginViewModel login)
     {
-        if (!string.IsNullOrEmpty(_configService.SavedRefreshToken))
+        login.IsLoading = true;
+        try
         {
-            var refreshed = await _authService.RefreshTokenAsync();
-            if (refreshed)
-            {
+            if (await Task.Run(_authService.RefreshTokenAsync) &&
+                _authService.IsAuthenticated && ReferenceEquals(CurrentView, login))
                 OnLoginSucceeded();
-            }
         }
+        finally { login.IsLoading = false; }
+    }
+
+    private void OnAuthenticationStateChanged(bool authenticated)
+    {
+        if (authenticated) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_authService.IsAuthenticated) OnLogoutRequested();
+        });
     }
     private string? pendingNotification;
     public void DeferNotification(string target) => pendingNotification = target;
@@ -129,14 +139,25 @@ public partial class MainViewModel : ViewModelBase
 
     private async void OnLogoutRequested()
     {
-        if (_workspace != null) await _workspace.DisposeAsync();
+        if (_chatViewModel is not { } chat) return;
+        var workspace = _workspace;
         _workspace = null;
+        _chatViewModel = null;
+        chat.PropertyChanged -= OnChatPropertyChanged;
+        chat.LogoutRequested -= OnLogoutRequested;
+        chat.UnregisterEvents();
+
         var loginVm = new LoginViewModel(_authService, _configService);
         loginVm.LoginSucceeded += OnLoginSucceeded;
-        if (_chatViewModel != null)
-            _chatViewModel.PropertyChanged -= OnChatPropertyChanged;
-        _chatViewModel = null;
+        loginVm.IsLoading = true;
         SetCurrentView(loginVm);
+        try
+        {
+            if (workspace != null) await workspace.DisposeAsync();
+            await _chatService.DisconnectAsync();
+            await _userService.DisconnectAsync();
+        }
+        finally { loginVm.IsLoading = false; }
     }
 
     private void SetCurrentView(ViewModelBase viewModel)
@@ -169,10 +190,12 @@ public partial class MainViewModel : ViewModelBase
             if (_workspace != null) await _workspace.DisposeAsync();
             await chatViewModel.LogoutAsync();
         }
+        else await _authService.LogoutAsync();
     }
 
     public async Task ShutdownAsync()
     {
+        _authService.AuthenticationStateChanged -= OnAuthenticationStateChanged;
         if (_workspace != null) await _workspace.DisposeAsync();
         await _chatService.DisconnectAsync();
         await _userService.DisconnectAsync();

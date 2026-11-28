@@ -20,7 +20,8 @@ public class AuthService : IAuthService
     private readonly IConfigurationService _configService;
     private readonly HttpClient _httpClient;
     public IBackendActionQueue Actions { get; }
-    private Timer? _refreshTimer;
+    private ITimer? _refreshTimer;
+    private readonly TimeProvider _time;
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private readonly object _sessionLock = new();
     private string? _tokenOrigin;
@@ -36,10 +37,11 @@ public class AuthService : IAuthService
     public event Action<UserData?>? CurrentUserChanged;
     public event Action<bool>? AuthenticationStateChanged;
 
-    public AuthService(IConfigurationService configService, HttpClient? httpClient = null, IBackendActionQueue? actions=null)
+    public AuthService(IConfigurationService configService, HttpClient? httpClient = null, IBackendActionQueue? actions=null, TimeProvider? timeProvider = null)
     {
         Actions=actions??new BackendActionQueue();
         _configService = configService;
+        _time = timeProvider ?? TimeProvider.System;
         _httpClient = httpClient ?? new HttpClient(authenticatedTransport, disposeHandler: false);
     }
 
@@ -53,19 +55,20 @@ public class AuthService : IAuthService
             var url = $"{server}/api/User/Login";
             var request = new LoginRequest { Email = email, Password = password };
 
-            using var response = await _httpClient.PostAsJsonAsync(url, request);
+            using var response = await _httpClient.PostAsJsonAsync(url, request).ConfigureAwait(false);
 
             if (response.IsSuccessStatusCode)
             {
-                var tokens = await ApiPayload.ReadAsync<TokenResponse>(response);
-                if (tokens != null && !string.IsNullOrEmpty(tokens.AccessToken))
+                var tokens = await ApiPayload.ReadAsync<TokenResponse>(response).ConfigureAwait(false);
+                if (!string.IsNullOrEmpty(tokens?.AccessToken) && !string.IsNullOrEmpty(tokens.RefreshToken))
                 {
                     lock (_sessionLock)
                     {
                         if (version != _sessionVersion || server != _configService.ServerUrl)
                             return (false, "The sign-in session changed. Please sign in again.");
+                        if (!_configService.SetRefreshToken(server, tokens.RefreshToken))
+                            return (false, "The sign-in server changed. Please sign in again.");
                         _configService.SavedEmail = email;
-                        _configService.SavedRefreshToken = tokens.RefreshToken;
                         SetTokens(tokens.AccessToken, tokens.RefreshToken, server);
                     }
                     return (true, null);
@@ -82,14 +85,16 @@ public class AuthService : IAuthService
         }
     }
 
-    public async Task<bool> RefreshTokenAsync()
+    public Task<bool> RefreshTokenAsync() => RefreshTokenAsync(null, null);
+
+    private async Task<bool> RefreshTokenAsync(int? expectedVersion, string? expectedAccess)
     {
-        await _refreshGate.WaitAsync();
-        try { return await RefreshCoreAsync(); }
+        await _refreshGate.WaitAsync().ConfigureAwait(false);
+        try { return await RefreshCoreAsync(expectedVersion, expectedAccess).ConfigureAwait(false); }
         finally { _refreshGate.Release(); }
     }
 
-    private async Task<bool> RefreshCoreAsync()
+    private async Task<bool> RefreshCoreAsync(int? expectedVersion, string? expectedAccess)
     {
         string server;
         string? refresh;
@@ -99,7 +104,9 @@ public class AuthService : IAuthService
             server = _configService.ServerUrl;
             version = _sessionVersion;
             if (_tokenOrigin != null && _tokenOrigin != server) return false;
-            refresh = RefreshToken ?? _configService.SavedRefreshToken;
+            if (expectedVersion.HasValue && expectedVersion.Value != version) return false;
+            if (expectedAccess != null && expectedAccess != AccessToken) return IsAuthenticated;
+            refresh = RefreshToken ?? _configService.ReadRefreshToken(server);
         }
         if (string.IsNullOrEmpty(refresh))
             return false;
@@ -109,16 +116,16 @@ public class AuthService : IAuthService
             var url = $"{server}/api/User/RefreshToken";
             using var content = new StringContent(JsonSerializer.Serialize(refresh), Encoding.UTF8, "application/json");
 
-            using var response = await _httpClient.PostAsync(url, content);
+            using var response = await _httpClient.PostAsync(url, content).ConfigureAwait(false);
             if (response.IsSuccessStatusCode)
             {
-                var tokens = await ApiPayload.ReadAsync<TokenResponse>(response);
+                var tokens = await ApiPayload.ReadAsync<TokenResponse>(response).ConfigureAwait(false);
                 if (!string.IsNullOrEmpty(tokens.AccessToken) && !string.IsNullOrEmpty(tokens.RefreshToken))
                 {
                     lock (_sessionLock)
                     {
                         if (version != _sessionVersion || server != _configService.ServerUrl) return false;
-                        _configService.SavedRefreshToken = tokens.RefreshToken;
+                        if (!_configService.SetRefreshToken(server, tokens.RefreshToken)) return false;
                         SetTokens(tokens.AccessToken, tokens.RefreshToken, server);
                     }
                     return true;
@@ -126,7 +133,7 @@ public class AuthService : IAuthService
             }
 
             if (response.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
-                await LogoutCoreAsync(version);
+                await LogoutCoreAsync(version, server, revoke: false).ConfigureAwait(false);
             return false;
         }
         catch
@@ -135,9 +142,9 @@ public class AuthService : IAuthService
         }
     }
 
-    public Task LogoutAsync() => LogoutCoreAsync();
+    public Task LogoutAsync() => Task.Run(() => LogoutCoreAsync());
 
-    private async Task LogoutCoreAsync(int? expectedVersion = null)
+    private async Task LogoutCoreAsync(int? expectedVersion = null, string? expectedOrigin = null, bool revoke = true)
     {
         string? refresh;
         string? access;
@@ -145,16 +152,17 @@ public class AuthService : IAuthService
         lock (_sessionLock)
         {
             if (expectedVersion.HasValue && expectedVersion.Value != _sessionVersion) return;
+            if (expectedOrigin != null && expectedOrigin != _configService.ServerUrl) return;
             ++_sessionVersion;
-            refresh = _refreshToken;
-            access = _accessToken;
             server = _tokenOrigin ?? _configService.ServerUrl;
+            refresh = revoke ? _refreshToken ?? _configService.ReadRefreshToken(server) : null;
+            access = _accessToken;
             StopRefreshTimer();
             AccessToken = null;
             RefreshToken = null;
             _tokenOrigin = null;
             CurrentUser = null;
-            _configService.SavedRefreshToken = null;
+            _configService.SetRefreshToken(server, null);
             Actions.SetAccount("");
             UserIdentityDesktop.Core.Locale.LocaleCatalog.Set("en");
             CurrentUserChanged?.Invoke(null);
@@ -207,7 +215,8 @@ public class AuthService : IAuthService
             version = _sessionVersion;
         }
         var token=new JwtSecurityTokenHandler().ReadJwtToken(access);
-        if(token.ValidTo<=DateTime.UtcNow.AddSeconds(30) && !await RefreshTokenAsync())return null;
+        if (token.ValidTo <= _time.GetUtcNow().UtcDateTime.AddSeconds(30) &&
+            !await RefreshTokenAsync(version, access).ConfigureAwait(false)) return null;
         lock (_sessionLock)
             return version == _sessionVersion && _tokenOrigin == _configService.ServerUrl &&
                 (expectedOrigin == null || expectedOrigin == _tokenOrigin) ? AccessToken : null;
@@ -267,14 +276,12 @@ public class AuthService : IAuthService
 
     private void ScheduleTokenRefresh(string token)
     {
-        StopRefreshTimer();
-
         try
         {
             var handler = new JwtSecurityTokenHandler();
             var jwt = handler.ReadJwtToken(token);
             var exp = jwt.ValidTo;
-            var remaining = exp - DateTime.UtcNow;
+            var remaining = exp - _time.GetUtcNow().UtcDateTime;
 
             // Refresh 2 minutes before expiry or halfway if short-lived
             var refreshDelay = remaining > TimeSpan.FromMinutes(3)
@@ -284,14 +291,28 @@ public class AuthService : IAuthService
             if (refreshDelay < TimeSpan.FromSeconds(10))
                 refreshDelay = TimeSpan.FromSeconds(10);
 
-            _refreshTimer = new Timer(async _ =>
-            {
-                await RefreshTokenAsync();
-            }, null, refreshDelay, Timeout.InfiniteTimeSpan);
+            ArmRefreshTimer(refreshDelay, _sessionVersion, token);
         }
         catch
         {
             // ignore timer schedule error
+        }
+    }
+
+    private void ArmRefreshTimer(TimeSpan delay, int version, string access)
+    {
+        StopRefreshTimer();
+        _refreshTimer = _time.CreateTimer(state => { _ = RunScheduledRefreshAsync(version, access); },
+            null, delay, Timeout.InfiniteTimeSpan);
+    }
+
+    private async Task RunScheduledRefreshAsync(int version, string access)
+    {
+        if (await RefreshTokenAsync(version, access).ConfigureAwait(false)) return;
+        lock (_sessionLock)
+        {
+            if (_sessionVersion == version && AccessToken == access && !string.IsNullOrEmpty(RefreshToken))
+                ArmRefreshTimer(TimeSpan.FromSeconds(30), version, access);
         }
     }
 

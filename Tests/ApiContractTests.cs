@@ -43,6 +43,12 @@ public sealed class ApiContractTests
     {
         var config = Substitute.For<IConfigurationService>(); config.ServerUrl.Returns("https://identity.test");
         config.SavedRefreshToken = "old";
+        config.ReadRefreshToken("https://identity.test").Returns(_ => config.SavedRefreshToken);
+        config.SetRefreshToken("https://identity.test", Arg.Any<string?>()).Returns(call =>
+        {
+            config.SavedRefreshToken = call.ArgAt<string?>(1);
+            return true;
+        });
         var token = new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(claims: new[] { new Claim("nameid", Guid.NewGuid().ToString()) }, expires: DateTime.UtcNow.AddHours(1)));
         var sent = new List<string>(); var index = 0;
         using var client = new HttpClient(new Handler(async request =>

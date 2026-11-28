@@ -5,18 +5,19 @@ Actual stack: Avalonia `12.1.2`, .NET `10`, CommunityToolkit MVVM; tests use xUn
 | Module | Responsibility / review scope |
 | --- | --- |
 | `Core/Abstractions/ServiceContracts.cs` | Existing signatures retained; added origin-bound credential overload defaults to null for implementations that do not support it. |
-| `Data/ConfigurationService.cs` | Persistent server/email/theme preferences; transient refresh field; canonical HTTPS origin; legacy sanitization before use; atomic replacement; internal path constructor for isolated tests. No custom encryption. |
+| `Data/ConfigurationService.cs` | Persistent server/email/theme preferences and a nonsecret session handle; canonical HTTPS origin; credential lookup and replacement; legacy plaintext cleanup; atomic settings replacement. |
 | `Data/AuthService.cs` | Native login/rotating refresh; original-server revocation; origin-bound credential retrieval; serialized local state transitions and generation checks against delayed replies. Existing semaphore serializes refresh attempts. Default HTTP transport refuses redirects and keeps normal certificate validation. |
 | `Data/QueuedAuthenticatedHandler.cs` | Existing per-account queue and fresh credential checks, unchanged. It still refuses stale account/server actions. |
 | `Service/UserService.cs`, `ChatService.cs`, `CollaborationApi.MeetingRealtime.cs` | User/chat/meeting hub credential callbacks now capture the connection's server and use the bound overload; an old reconnect cannot obtain a different server's new token. |
 | `ViewModels/LoginViewModel.cs` | Existing sign-in form persists selected origin before calling authentication; validation errors propagate through its existing error display. Unchanged. |
-| `ViewModels/MainViewModel.cs` | Existing initial saved-refresh check now finds none after process restart. Unchanged. |
+| `Data/RefreshCredentialStore.cs` | Windows Credential Manager, macOS login Keychain, and Linux Secret Service adapters. |
+| `ViewModels/MainViewModel.cs` | Attempts startup refresh before showing the sign-in form. Returns to sign-in when the authentication service ends the session. |
 | `Tests/DesktopCredentialSecurityTests.cs` | Temporary settings fixtures and synthetic HTTP handlers; controlled response ordering; no real account/network/device access. |
 | `tests/security/` | Scope-checked regression and bounded source-review launchers. |
 
 The backend issues and validates credentials/roles; parsing JWT claims here supplies local display state, not server authorization. A configuration origin change clears its transient saved refresh value; in-memory old tokens cannot authorize at the new origin, and local authentication reports false. Logout can revoke only the captured original server session and is best effort; a network failure does not restore local credentials. Generations prevent already-started old operations from restoring local state. No SQL transaction/schema or end-to-end chat encryption format changes.
 
-Readability tradeoff: temporary process-only credentials remove insecure persistence without adding cross-platform native keystore bindings or an unreviewed dependency. Restoring automatic sign-in requires a separately implemented, tested OS credential-store adapter. No guarantees are made against process/host compromise.
+Desktop startup restores only the refresh token through the current user’s OS credential store. Access tokens stay in memory. The app hashes the exact HTTPS origin and a random settings handle into the vault key. It replaces an existing vault item after each successful rotation. Sign-out and a server rejection invalidate the settings handle and remove the vault item. See [desktop auto-login acceptance](../testing/desktop-autologin.md) for platform prerequisites and verification.
 
 ## Password recovery handoff
 
