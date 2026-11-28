@@ -1,0 +1,15 @@
+# Credential acceptance scripts
+
+These human workflows are **prepared, not executed**. Use a disposable OS profile, a staging identity server, synthetic accounts, and two independently controlled HTTPS origins. Do not inspect/export a real account's settings during testing. Build/runtime prerequisites and exact automated command are in [verification](../handover/verification.md).
+
+For every case record build/commit, OS, actor, fixture IDs, steps completed, observed result, pass/fail and sanitized evidence location. Account role is an ordinary active user unless specified; server authorization is unchanged.
+
+| ID / requirement | Steps and inputs | Observable pass criterion | Cleanup / evidence |
+| --- | --- | --- | --- |
+| UAT-SEC-001 / FR-SEC-002 | Sign in to staging with a synthetic account; change theme; exit and restart. Inspect settings through the disposable profile only. | Initial sign-in works; JSON contains neither refresh field nor credential; theme/email persist; restart asks for sign-in. | Sign out; delete only disposable profile after evidence collection. Pending human evidence. |
+| UAT-SEC-002 / FR-SEC-001 | On sign-in, try `http://example.invalid`, `https://user:pass@example.invalid`, then a valid staging HTTPS origin. | Invalid inputs show validation failure without changing previous settings or making a login request; valid origin permits sign-in. | Restore fixture origin. Pending human evidence. |
+| UAT-SEC-003 / FR-SEC-001,003 | With a synthetic session on origin A, exercise the automated origin-switch scenario for controlled origin B. | B receives no old credential; pending A successor is refused after selection changes. Backend state is not claimed inspected by the unit fixture. | Revoke fixture session at A; reset both staging accounts. Automated synthetic handler evidence available; human two-server capture pending. |
+| UAT-SEC-004 / FR-SEC-003 | Use a controlled delayed refresh/login response, sign out, release response. Separately delay logout, sign in again, then release old logout. Try invalid-password and inactive-account sign-in on staging. | Old success cannot restore logout; late logout cannot clear new login. Denied server sign-in never grants a new session; normal retry recovers. | Revoke all synthetic sessions. Race cases automated; denied-account/human flows pending. |
+| UAT-SEC-005 / FR-SEC-004 | In disposable profile only, back up fixture settings, supply malformed JSON, start application, then restore valid fixture settings. Also deny fixture-file replacement. | Configuration fails visibly without overwriting malformed bytes or restoring a secret; repaired settings permit a fresh sign-in. | Restore permissions/settings, remove only fixture backups. Malformed case automated; UI/unwritable-file behavior pending. |
+
+UI accessibility, Windows/macOS behavior and native device flows are reviewed unchanged in scope and remain manual/unexecuted. No latency target was established. Automated cases do not constitute human UAT acceptance.

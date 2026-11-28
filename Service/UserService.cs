@@ -36,12 +36,13 @@ public class UserService : IUserService
 
         await DisconnectAsync();
 
-        var hubUrl = $"{_configService.ServerUrl}/userhub";
+        var server = _configService.ServerUrl;
+        var hubUrl = $"{server}/userhub";
 
         _userHubConnection = new HubConnectionBuilder()
             .WithUrl(hubUrl, options =>
             {
-                options.AccessTokenProvider = () => Task.FromResult<string?>(_authService.AccessToken);
+                options.AccessTokenProvider = () => _authService.GetCurrentCredentialAsync(server);
             })
             .WithAutomaticReconnect()
             .Build();

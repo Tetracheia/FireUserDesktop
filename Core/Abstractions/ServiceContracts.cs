@@ -29,6 +29,7 @@ public interface IAuthService
 {
     IBackendActionQueue? Actions => null;
     Task<string?> GetCurrentCredentialAsync() => Task.FromResult(AccessToken);
+    Task<string?> GetCurrentCredentialAsync(string serverOrigin) => Task.FromResult<string?>(null);
     UserData? CurrentUser { get; }
     string? AccessToken { get; }
     string? RefreshToken { get; }

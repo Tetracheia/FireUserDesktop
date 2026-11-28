@@ -144,12 +144,13 @@ public partial class ChatService : IChatService
         connectionLifetime=new();
         var connectToken=connectionLifetime.Token;
 
-        var hubUrl = $"{_configService.ServerUrl}/chathub";
+        var server = _configService.ServerUrl;
+        var hubUrl = $"{server}/chathub";
 
         _hubConnection = new HubConnectionBuilder()
             .WithUrl(hubUrl, options =>
             {
-                options.AccessTokenProvider = () => _authService.GetCurrentCredentialAsync();
+                options.AccessTokenProvider = () => _authService.GetCurrentCredentialAsync(server);
             })
             .WithAutomaticReconnect(new ContinuousReconnect())
             .Build();
