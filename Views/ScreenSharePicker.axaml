@@ -9,7 +9,7 @@
   </Window.Styles>
   <Window.Resources><DataTemplate x:Key="Source" x:DataType="model:ScreenShareSource"><TextBlock Text="{Binding Name}" TextWrapping="Wrap" Margin="12,10" /></DataTemplate></Window.Resources>
   <Grid Margin="24" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
-    <TextBlock Text="{loc:Translate loc_3607f96ef888}" FontSize="22" FontWeight="SemiBold" />
+    <TextBlock Text="{loc:Translate loc_3607f96ef888}" Classes="forge-dialog-heading" />
     <TextBlock Grid.Row="1" Text="{Binding Hint}" Foreground="{DynamicResource ForgeTextSecondary}" TextWrapping="Wrap" />
     <TabControl x:Name="SourceTabs" Grid.Row="2" SelectedIndex="{Binding SelectedTab}">
       <TabItem Header="{loc:Translate loc_c4ca45472c34}"><ListBox x:Name="ScreenSources" ItemsSource="{Binding Screens}" SelectedItem="{Binding SelectedScreen}" ItemTemplate="{StaticResource Source}" Background="Transparent" /></TabItem>

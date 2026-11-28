@@ -127,6 +127,12 @@ public partial class ChatViewModel : ViewModelBase
     private bool _isSendingMessage;
     [ObservableProperty] private string? _sendError;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UnreadConversationBadge), nameof(HasUnreadConversations))]
+    private int _unreadConversations;
+    public bool HasUnreadConversations => UnreadConversations > 0;
+    public string UnreadConversationBadge => UnreadConversations > 99 ? "99+" : UnreadConversations.ToString();
+
     public ObservableCollection<RecipientItemViewModel> Recipients { get; } = new();
     public ObservableCollection<RecipientItemViewModel> FilteredRecipients { get; } = new();
     public ObservableCollection<ChatMessageItemViewModel> Messages { get; } = new();
@@ -135,14 +141,11 @@ public partial class ChatViewModel : ViewModelBase
 
     public IReadOnlyList<StatusOption> StatusOptions { get; } = new List<StatusOption>
     {
+        new(UserStatus.Offline, "Offline", "#94A3B8"),
         new(UserStatus.Online, "Online", "#22C55E"),
         new(UserStatus.Away, "Away", "#F59E0B"),
         new(UserStatus.Busy, "Busy", "#F97316"),
-        new(UserStatus.DoNotDisturb, "Do Not Disturb", "#EF4444"),
-        new(UserStatus.InCall, "In a call", "#8B5CF6"),
-        new(UserStatus.InMeeting, "In a meeting", "#8B5CF6"),
-        new(UserStatus.Presenting, "Presenting", "#06B6D4"),
-        new(UserStatus.SharingScreen, "Sharing Screen", "#06B6D4")
+        new(UserStatus.DoNotDisturb, "Do Not Disturb", "#EF4444")
     };
 
     public string SelectedRecipientInitials => SelectedRecipient?.Initials ?? "?";
@@ -309,7 +312,8 @@ public partial class ChatViewModel : ViewModelBase
             ? Recipients
             : Recipients.Where(r =>
                 r.ReceiverName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                (r.LastMessage != null && r.LastMessage.Contains(query, StringComparison.OrdinalIgnoreCase)))).OrderByDescending(r => r.LastSent).ThenBy(r => r.ReceiverName, StringComparer.OrdinalIgnoreCase).ToList();
+                (r.LastMessage != null && r.LastMessage.Contains(query, StringComparison.OrdinalIgnoreCase)))).OrderByDescending(r => r.LastSent).ThenBy(r => r.ReceiverName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(r => r.ConversationId, StringComparer.Ordinal).ThenBy(r => r.ReceiverId).ToList();
 
         _isRefreshingRecipientList = true;
         for (var index = FilteredRecipients.Count - 1; index >= 0; index--)
@@ -459,8 +463,7 @@ public partial class ChatViewModel : ViewModelBase
         SendError = null;
 
         // 1. Immediately mark as seen in UI and declare seen to backend/opposite user
-        newValue.IsSeen = true;
-        _ = MarkConversationSeenAsync(newValue);
+        MarkSelectedConversationSeen();
         if (key != null && historyCache.TryGetValue(key, out var cached))
         {
             foreach (var item in cached.Items) Messages.Add(item);
@@ -515,43 +518,31 @@ public partial class ChatViewModel : ViewModelBase
         try
         {
             var history = conversationId == null ? await _chatService.GetChatHistoryAsync(receiverId, page) : await _chatService.GetConversationHistoryAsync(conversationId, page);
-
-
-            // Angular sorts messages by timeSent ascending
-            var sorted = history.OrderBy(m => m.TimeSent).ToList();
+            if (history == null) return;
 
             Dispatcher.UIThread.Post(() =>
             {
                 if (version != historyVersion || SelectedRecipient?.ReceiverId != receiverId || SelectedRecipient.ConversationId != conversationId) return;
                 HasMoreMessages = history.Count >= 10;
+                CurrentPage = Math.Max(CurrentPage, page);
                 if (activeConversationKey != null) loadedHistory.Add(activeConversationKey);
 
-                if (page == 0)
+                foreach (var message in history)
                 {
-                    foreach (var msg in sorted)
+                    var existing = Messages.FirstOrDefault(item => item.Id == message.Id);
+                    if (existing != null && !recover) continue;
+
+                    var item = new ChatMessageItemViewModel(message, message.Sender == CurrentUser.Id, _chatService, _fileService, _imageService);
+                    if (existing != null && existing.TimeSent == item.TimeSent)
+                        Messages[Messages.IndexOf(existing)] = item;
+                    else
                     {
-                        var isMine = msg.Sender == CurrentUser.Id;
-                        var existing = Messages.FirstOrDefault(x => x.Id == msg.Id);
-                        if (existing != null)
-                        {
-                            if (recover) Messages[Messages.IndexOf(existing)] = new ChatMessageItemViewModel(msg, isMine, _chatService, _fileService, _imageService);
-                            continue;
-                        }
-                        var index = Messages.TakeWhile(x => x.TimeSent <= msg.TimeSent).Count();
-                        Messages.Insert(index, new ChatMessageItemViewModel(msg, isMine, _chatService, _fileService, _imageService));
-                    }
-                    RequestScrollToBottom?.Invoke();
-                }
-                else
-                {
-                    var index = 0;
-                    foreach (var msg in sorted)
-                    {
-                        var isMine = msg.Sender == CurrentUser.Id;
-                        if (Messages.Any(x => x.Id == msg.Id)) continue;
-                        Messages.Insert(index++, new ChatMessageItemViewModel(msg, isMine, _chatService, _fileService, _imageService));
+                        if (existing != null) Messages.Remove(existing);
+                        InsertMessage(Messages, item);
                     }
                 }
+
+                if (page == 0) RequestScrollToBottom?.Invoke();
             });
         }
         catch (Exception ex)
@@ -578,10 +569,9 @@ public partial class ChatViewModel : ViewModelBase
     [RelayCommand]
     public async Task LoadMoreMessagesAsync()
     {
-        if (IsLoadingMore || !HasMoreMessages || SelectedRecipient == null) return;
+        if (IsLoadingMessages || IsLoadingMore || !HasMoreMessages || SelectedRecipient == null) return;
 
-        CurrentPage++;
-        await LoadChatHistoryAsync(SelectedRecipient.ReceiverId, CurrentPage);
+        await LoadChatHistoryAsync(SelectedRecipient.ReceiverId, CurrentPage + 1);
     }
 
     partial void OnMessageDraftChanged(string value)
@@ -851,7 +841,6 @@ public partial class ChatViewModel : ViewModelBase
                 ReceiverId = userId,
                 ReceiverName = name,
                 LastMessage = null,
-                LastSent = DateTime.UtcNow,
                 IsSeen = true,
                 Avatar = avatar
             };
@@ -862,6 +851,19 @@ public partial class ChatViewModel : ViewModelBase
         SelectedRecipient = existing;
     }
 
+    private void UpdateUnreadConversations() => UnreadConversations = Recipients.Count(recipient => !recipient.IsSeen);
+
+    internal void MarkSelectedConversationSeen()
+    {
+        if (SelectedRecipient is not { } recipient || (Workspace?.SelectedWorkspaceTab ?? 0) != 0) return;
+        if (!recipient.IsSeen)
+        {
+            recipient.IsSeen = true;
+            UpdateUnreadConversations();
+        }
+        _ = MarkConversationSeenAsync(recipient);
+    }
+
     private void OnMessageReceived(ChatMessage message)
     {
         Dispatcher.UIThread.Post(() =>
@@ -869,41 +871,47 @@ public partial class ChatViewModel : ViewModelBase
             var isCurrentChat = SelectedRecipient != null && (message.ConversationId != null
                 ? message.ConversationId == SelectedRecipient.ConversationId
                 : !SelectedRecipient.IsGroup && (message.Sender == SelectedRecipient.ReceiverId || (message.Sender == CurrentUser.Id && message.Receiver == SelectedRecipient.ReceiverId)));
-                var isMine = message.Sender == CurrentUser.Id;
+            var isMine = message.Sender == CurrentUser.Id;
+            var isReadingChat = isCurrentChat && (Workspace?.SelectedWorkspaceTab ?? 0) == 0;
             if (isCurrentChat && !Messages.Any(x => x.Id == message.Id))
             {
-                Messages.Add(new ChatMessageItemViewModel(message, isMine, _chatService, _fileService, _imageService, isNew: !isMine));
-                _ = ClearIncomingAnimationAsync(Messages.LastOrDefault());
-                RequestScrollToBottom?.Invoke();
-
-                if (!isMine && SelectedRecipient != null)
+                var item = new ChatMessageItemViewModel(message, isMine, _chatService, _fileService, _imageService);
+                if (InsertMessage(Messages, item) == Messages.Count - 1)
                 {
-                    _ = MarkConversationSeenAsync(SelectedRecipient);
+                    item.IsNew = !isMine;
+                    if (item.IsNew) _ = ClearIncomingAnimationAsync(item);
+                    RequestScrollToBottom?.Invoke();
                 }
+
+                if (!isMine && isReadingChat)
+                    MarkSelectedConversationSeen();
             }
             else if (!isCurrentChat)
             {
                 var cacheKey = message.ConversationId ?? (isMine ? message.Receiver : message.Sender).ToString();
                 if (historyCache.TryGetValue(cacheKey, out var cache) && !cache.Items.Any(x => x.Id == message.Id))
-                    cache.Items.Add(new ChatMessageItemViewModel(message, isMine, _chatService, _fileService, _imageService));
+                    InsertMessage(cache.Items, new ChatMessageItemViewModel(message, isMine, _chatService, _fileService, _imageService));
             }
 
             // Update recipient item in sidebar
             var otherPartyId = message.Sender == CurrentUser.Id ? message.Receiver : message.Sender;
             var recipient = Recipients.FirstOrDefault(r => message.ConversationId != null ? r.ConversationId == message.ConversationId : !r.IsGroup && r.ReceiverId == otherPartyId);
 
-            if (recipient != null)
+            if (recipient == null)
+            {
+                _ = LoadRecipientsAsync();
+            }
+            else if (message.TimeSent >= recipient.LastSent)
             {
                 recipient.LastMessage = message.Text;
                 recipient.AttachmentsCount = message.Attachments?.Count ?? 0;
                 recipient.LastSent = message.TimeSent;
-                recipient.IsSeen = isCurrentChat || message.Sender == CurrentUser.Id;
-
+                if (!isMine && recipient.IsSeen != isReadingChat)
+                {
+                    recipient.IsSeen = isReadingChat;
+                    UpdateUnreadConversations();
+                }
                 ApplyFilter();
-            }
-            else
-            {
-                _ = LoadRecipientsAsync();
             }
 
             // Trigger Desktop Notification for incoming message on Windows, Linux, and macOS
@@ -918,6 +926,24 @@ public partial class ChatViewModel : ViewModelBase
                 if (Workspace?.HandleCallMessage(message) != true) _ = NotifyIncomingMessageAsync(message, recipient, notificationText);
             }
         });
+    }
+
+    private static int InsertMessage(IList<ChatMessageItemViewModel> items, ChatMessageItemViewModel message)
+    {
+        var start = 0;
+        var end = items.Count;
+        while (start < end)
+        {
+            var middle = start + (end - start) / 2;
+            var existing = items[middle];
+            var comparison = existing.TimeSent.CompareTo(message.TimeSent);
+            if (comparison == 0) comparison = StringComparer.Ordinal.Compare(existing.Id, message.Id);
+            if (comparison < 0) start = middle + 1;
+            else end = middle;
+        }
+
+        items.Insert(start, message);
+        return start;
     }
 
     private static async Task ClearIncomingAnimationAsync(ChatMessageItemViewModel? message)
@@ -989,7 +1015,7 @@ public partial class ChatViewModel : ViewModelBase
                 existing.AttachmentsCount = dto.AttachmentsCount;
                 existing.LastSent = dto.LastSent;
                 // If currently chatting with this user, preserve seen state
-                if (SelectedRecipient?.ReceiverId == dto.ReceiverId && SelectedRecipient.ConversationId == dto.ConversationId)
+                if ((Workspace?.SelectedWorkspaceTab ?? 0) == 0 && SelectedRecipient?.ReceiverId == dto.ReceiverId && SelectedRecipient.ConversationId == dto.ConversationId)
                 {
                     existing.IsSeen = true;
                 }
@@ -1006,6 +1032,7 @@ public partial class ChatViewModel : ViewModelBase
                 _ = LoadRecipientPresenceAsync(vm);
             }
         }
+        UpdateUnreadConversations();
         ApplyFilter();
     }
 

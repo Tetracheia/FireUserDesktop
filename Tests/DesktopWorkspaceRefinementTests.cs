@@ -1,9 +1,11 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
+using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -74,7 +76,17 @@ public sealed class DesktopWorkspaceRefinementTests
             var avatar=view.GetVisualDescendants().OfType<Image>().Single(x=>AutomationProperties.GetName(x)=="My profile picture");Assert.Same(image,avatar.Source);f.Chat.MyAvatar=null;Assert.Null(avatar.Source);Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(),x=>x.Text=="AU");
             var button=view.GetVisualDescendants().OfType<Button>().Single(x=>AutomationProperties.GetName(x)=="Account menu");button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Dispatcher.UIThread.RunJobs();var menu=button.ContextMenu!;Assert.DoesNotContain(menu.Items.OfType<MenuItem>(),x=>x.Header is StackPanel);
             var appearance=menu.Items.OfType<MenuItem>().Single(x=>x.Header as string=="Appearance");Assert.Equal(180,Assert.IsType<StackPanel>(Assert.Single(appearance.Items.OfType<MenuItem>()).Header).Width);
-            var statuses=menu.Items.OfType<MenuItem>().Single(x=>x.Header as string=="Availability");foreach(var option in statuses.Items.OfType<MenuItem>()){var sign=Assert.IsType<PresenceIndicator>(option.Icon);Assert.Equal(option.CommandParameter,sign.Status);}
+            var statuses = menu.Items.OfType<MenuItem>().Single(x => x.Header as string == "Availability").Items.OfType<MenuItem>().ToArray();
+            Assert.Equal(new[] { UserStatus.Offline, UserStatus.Online, UserStatus.Away, UserStatus.Busy, UserStatus.DoNotDisturb },
+                statuses.Select(option => Assert.IsType<UserStatus>(option.CommandParameter)));
+            Assert.All(statuses, option => Assert.Equal(option.CommandParameter, Assert.IsType<PresenceIndicator>(option.Icon).Status));
+            f.Chat.CurrentUserStatus = UserStatus.Busy;
+            Assert.Equal(UserStatus.Busy, Assert.Single(statuses, option => option.IsChecked).CommandParameter);
+            f.Transport.SetStatusAsync(UserStatus.Offline).Returns(true);
+            statuses[0].Command!.Execute(statuses[0].CommandParameter);
+            await f.Transport.Received(1).SetStatusAsync(UserStatus.Offline);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(UserStatus.Offline, f.Chat.CurrentUserStatus);
             menu.Close();
         }
         finally{window.Close();f.Chat.UnregisterEvents();await f.Workspace.DisposeAsync();}
@@ -106,5 +118,174 @@ public sealed class DesktopWorkspaceRefinementTests
             }
         }
         finally{window.Close();f.Chat.UnregisterEvents();await f.Workspace.DisposeAsync();}
+    }
+
+    [AvaloniaTheory]
+    [InlineData(800, true)]
+    [InlineData(1280, false)]
+    public async Task WorkspaceShellSharesHeadingStylesAndAccountActionsAcrossPages(int width, bool dark)
+    {
+        var f = Create();
+        var settings = Substitute.For<IConfigurationService>();
+        settings.IsDarkMode.Returns(dark);
+        f.Chat.IsConnected = true;
+        var queue = Substitute.For<IBackendActionQueue>();
+        queue.IsConnected.Returns(true);
+        f.Auth.Actions.Returns(queue);
+        f.Api.CallLogsAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(new CallLogPage(new(), null, 0, DateTime.UtcNow));
+        var notice = new WorkplaceNotification(Guid.NewGuid(), "New announcement", "An update is available.",
+            "Announcement", Guid.NewGuid(), DateTime.UtcNow, null);
+        var unreadNotices = 1;
+        f.Api.NotificationAsync(notice.Id, Arg.Any<CancellationToken>()).Returns(notice);
+        f.Api.NotificationsAsync(Arg.Any<string?>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>())
+            .Returns(_ => new NotificationPage(new() { notice }, null, null, false, unreadNotices));
+        var shell = new MainViewModel(settings, f.Auth, f.Transport, f.Users,
+            Substitute.For<IImageService>(), Substitute.For<IFileService>(), f.Notices, f.Api,
+            Substitute.For<INativeMediaSession>()) { CurrentView = f.Workspace };
+        var window = new MainWindow
+        {
+            DataContext = shell, AllowClose = true, Width = width, Height = 820,
+            RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light
+        };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            var account = window.FindControl<Button>("HeaderAccount")!;
+            Assert.Null(window.FindControl<Button>("HeaderChats"));
+            Assert.Null(window.FindControl<Button>("HeaderNotifications"));
+            Assert.True(account.IsEffectivelyVisible);
+            var workspace = window.GetVisualDescendants().OfType<WorkspaceView>().Single();
+            var tabs = workspace.FindControl<TabControl>("WorkspaceTabs")!;
+            var rail = workspace.FindControl<Border>("NavigationRail")!;
+            var navigation = rail.GetVisualDescendants().OfType<Button>()
+                .Where(button => button.Classes.Contains("workspace-nav")).ToArray();
+            Assert.Equal(tabs.ItemCount, navigation.Length);
+            Assert.DoesNotContain("expanded", rail.Classes);
+            Assert.All(navigation, button => Assert.Equal(new Thickness(0), button.BorderThickness));
+            Assert.All(tabs.GetVisualDescendants().OfType<TabItem>()
+                .Where(tab => tab.TemplatedParent == tabs || tabs.Items.Contains(tab)),
+                tab => Assert.False(tab.IsEffectivelyVisible));
+            var chats = navigation.Single(button => button.Tag?.ToString() == "0");
+            var notifications = navigation.Single(button => button.Tag?.ToString() == "5");
+            var chatBadge = workspace.FindControl<Border>("ChatRailCount")!;
+            var notificationBadge = workspace.FindControl<Border>("NotificationRailCount")!;
+            Assert.False(chatBadge.IsEffectivelyVisible);
+            Assert.False(notificationBadge.IsEffectivelyVisible);
+            var peer = Guid.NewGuid();
+            f.Transport.RecipientsUpdated += Raise.Event<Action<List<RecipientDto>>>(new List<RecipientDto>
+            {
+                new() { ReceiverId = peer, ReceiverName = "Maya Hassan", IsSeen = false }
+            });
+            f.Transport.WorkplaceNotificationChanged += Raise.Event<Action<Guid>>(notice.Id);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(chatBadge.IsEffectivelyVisible);
+            Assert.Equal("1", Assert.IsType<TextBlock>(chatBadge.Child).Text);
+            Assert.True(notificationBadge.IsEffectivelyVisible);
+            Assert.Equal("1", Assert.IsType<TextBlock>(notificationBadge.Child).Text);
+            Assert.Equal(dark ? ThemeVariant.Dark : ThemeVariant.Light, window.ActualThemeVariant);
+            Assert.True(account.Focus());
+            Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain("expanded", rail.Classes);
+            Assert.Equal(70, rail.Bounds.Width);
+            for (var page = 0; page < tabs.ItemCount; page++)
+            {
+                f.Workspace.SelectedWorkspaceTab = page;
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(page, tabs.SelectedIndex);
+                Assert.True(account.IsEffectivelyVisible);
+                Assert.Contains(workspace.GetVisualDescendants().OfType<TextBlock>(),
+                    block => block.IsEffectivelyVisible && block.Classes.Contains("forge-heading"));
+                CaptureWorkspace(window, $"shell-{page}-{width}.png");
+            }
+
+            f.Workspace.SelectedWorkspaceTab = 2;
+            Dispatcher.UIThread.RunJobs();
+            var scroll = workspace.FindControl<ScrollViewer>("CalendarScroll")!;
+            Assert.Equal(default, scroll.Offset);
+            scroll.Offset = new Vector(0, 385);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(scroll.Offset.Y > 0);
+            CaptureWorkspace(window, $"calendar-agenda-{width}.png");
+            f.Workspace.SelectedWorkspaceTab = 5;
+            f.Workspace.SelectedWorkspaceTab = 2;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(default, scroll.Offset);
+
+            Assert.True(navigation[0].Focus(NavigationMethod.Tab));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains("expanded", rail.Classes);
+            Assert.NotNull(navigation[0].FocusAdorner);
+            Assert.False(navigation[0].ClipToBounds);
+            Assert.Equal(210, rail.Bounds.Width);
+            Assert.Equal(70, tabs.TranslatePoint(new Point(), workspace)!.Value.X);
+            CaptureWorkspace(window, $"rail-overlay-{width}.png");
+            var pin = workspace.FindControl<ToggleButton>("SidebarPin")!;
+            pin.IsChecked = true;
+            Assert.True(account.Focus());
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(210, rail.Bounds.Width);
+            Assert.Equal(210, tabs.TranslatePoint(new Point(), workspace)!.Value.X);
+            Assert.Equal("Unpin sidebar", AutomationProperties.GetName(pin));
+            CaptureWorkspace(window, $"rail-pinned-{width}.png");
+            pin.IsChecked = false;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(70, rail.Bounds.Width);
+            Assert.Equal(70, tabs.TranslatePoint(new Point(), workspace)!.Value.X);
+
+            account.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(account.ContextMenu!.Items.OfType<MenuItem>(), item => item.Header as string == "Appearance");
+            account.ContextMenu.Close();
+            notifications.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(5, f.Workspace.SelectedWorkspaceTab);
+            chats.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(0, f.Workspace.SelectedWorkspaceTab);
+            f.Chat.SelectedRecipient = Assert.Single(f.Chat.Recipients);
+            unreadNotices = 0;
+            f.Transport.WorkplaceNotificationsRead += Raise.Event<Action>();
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(chatBadge.IsEffectivelyVisible);
+            Assert.False(notificationBadge.IsEffectivelyVisible);
+
+            f.Workspace.SelectedWorkspaceTab = 2;
+            f.Transport.MessageReceived += Raise.Event<Action<ChatMessage>>(new ChatMessage
+            {
+                MessageId = "workspace-background-message", Sender = peer, Receiver = f.Chat.CurrentUser.Id,
+                Text = "Can you review the agenda?", TimeSent = DateTime.UtcNow
+            });
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(chatBadge.IsEffectivelyVisible);
+            Assert.Equal("1", Assert.IsType<TextBlock>(chatBadge.Child).Text);
+            f.Workspace.SelectedWorkspaceTab = 0;
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(chatBadge.IsEffectivelyVisible);
+            Assert.DoesNotContain(workspace.GetVisualDescendants().OfType<Button>(),
+                button => button.IsEffectivelyVisible && button.Classes.Contains("chat-account-menu"));
+
+            shell.CurrentView = new LoginViewModel(f.Auth, settings);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(account.IsEffectivelyVisible);
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(),
+                block => block.IsEffectivelyVisible && block.Classes.Contains("forge-heading") && block.Text == "Sign In");
+            CaptureWorkspace(window, $"sign-in-{width}.png");
+        }
+        finally
+        {
+            window.Close();
+            f.Chat.UnregisterEvents();
+            await f.Workspace.DisposeAsync();
+        }
+    }
+
+    private static void CaptureWorkspace(Window window, string filename)
+    {
+        if (Environment.GetEnvironmentVariable("FIREUSER_TEST_ARTIFACTS") is not { } folder) return;
+        Directory.CreateDirectory(folder);
+        using var frame = window.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        using var output = File.Create(Path.Combine(folder, filename));
+        frame.Save(output, new PngBitmapEncoderOptions());
     }
 }

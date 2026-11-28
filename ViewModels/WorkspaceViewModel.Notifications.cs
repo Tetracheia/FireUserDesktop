@@ -16,6 +16,13 @@ public partial class WorkspaceViewModel
     public bool HasRecentNotifications => RecentNotifications.Count > 0;
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private bool _hasEarlierNotifications;
     private readonly System.Collections.Generic.HashSet<Guid> deliveredNotifications = new();
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]
+    [CommunityToolkit.Mvvm.ComponentModel.NotifyPropertyChangedFor(nameof(UnreadNotificationBadge), nameof(HasUnreadNotifications))]
+    private int _unreadNotifications;
+    public bool HasUnreadNotifications => UnreadNotifications > 0;
+    public string UnreadNotificationBadge => UnreadNotifications > 99 ? "99+" : UnreadNotifications.ToString();
+    private int notificationRequest;
+    private int appliedNotificationRequest;
     private bool notificationsInitialized;
     private string? notificationTicks;
     private Guid? notificationBefore;
@@ -42,6 +49,7 @@ public partial class WorkspaceViewModel
             var item = await api.NotificationAsync(id, lifetime.Token);
             if (disposed || item.ResourceType is "Chat" or "Conversation" or "Message" || !deliveredNotifications.Add(id)) return;
             notifications?.ShowNotification(item.Title, item.Body, $"fireuserconnect://notification/{id}");
+            await LoadNotificationSnapshot();
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception ex) { Feedback = ex.Message; }
@@ -54,8 +62,14 @@ public partial class WorkspaceViewModel
     });
     private async Task<bool> LoadNotificationSnapshot(bool more = false)
     {
+        var request = ++notificationRequest;
         var page = await api.NotificationsAsync(more ? notificationTicks : null, more ? notificationBefore : null, lifetime.Token);
         if (disposed || page == null) return false;
+        if (request >= appliedNotificationRequest)
+        {
+            appliedNotificationRequest = request;
+            UnreadNotifications = page.Unread;
+        }
         notificationTicks = page.HasMore ? page.BeforeTicks : null; notificationBefore = page.BeforeId;
         HasEarlierNotifications = page.HasMore;
         foreach (var item in page.Items)

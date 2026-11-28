@@ -47,7 +47,9 @@ public partial class RecipientItemViewModel : ObservableObject
     partial void OnAttachmentsCountChanged(int value) { OnPropertyChanged(nameof(PreviewText)); OnPropertyChanged(nameof(HasPreviewAttachments)); }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLastMessageTime))]
     private DateTime _lastSent;
+    public bool HasLastMessageTime => LastSent != default;
 
     [ObservableProperty]
     private bool _isSeen;

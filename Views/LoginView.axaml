@@ -10,38 +10,16 @@
              Background="{DynamicResource ForgeBg}">
 
     <Grid>
-        <!-- Background Radial Glow -->
-        <Border HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Width="550" Height="550"
-                CornerRadius="275"
-                Opacity="0.15"
-                IsHitTestVisible="False">
-            <Border.Background>
-                <RadialGradientBrush Center="50%,50%" GradientOrigin="50%,50%">
-                    <GradientStop Color="#FF4500" Offset="0.0" />
-                    <GradientStop Color="#FF7700" Offset="0.4" />
-                    <GradientStop Color="Transparent" Offset="1.0" />
-                </RadialGradientBrush>
-            </Border.Background>
-        </Border>
-
-        <!-- Login Card -->
         <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <Border MaxWidth="420" Margin="24"
+        <Border Classes="forge-card" MaxWidth="460" Margin="24"
                 HorizontalAlignment="Stretch"
                 VerticalAlignment="Center"
-                Background="{DynamicResource ForgeSurfaceCard}"
-                BorderBrush="{DynamicResource ForgeBorder}"
-                BorderThickness="1.5"
-                CornerRadius="20"
-                BoxShadow="0 12 36 0 #25000000"
-                Padding="36">
+                Padding="32">
             <StackPanel Spacing="20">
                 <!-- Brand Header -->
                 <StackPanel Spacing="10" HorizontalAlignment="Center">
                     <Border Width="68" Height="68"
-                            CornerRadius="34"
+                            CornerRadius="18"
                             Background="{DynamicResource ForgePrimaryGradientSubtle}"
                             BorderBrush="{DynamicResource ForgeBorder}"
                             BorderThickness="1.5"
@@ -52,14 +30,12 @@
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center" />
                     </Border>
-                    <TextBlock Text="{loc:Translate loc_b1ab52547342}"
-                               FontSize="24"
-                               FontWeight="Bold"
+                    <TextBlock Text="{loc:Translate loc_bcc0bcc9140b}"
+                               Classes="forge-heading"
                                HorizontalAlignment="Center"
                                Foreground="{DynamicResource ForgeTextPrimary}" />
-                    <TextBlock Text="{loc:Translate loc_f581dd38fadd}"
-                               FontSize="13"
-                               Foreground="{DynamicResource ForgeTextSecondary}"
+                    <TextBlock Text="{loc:Translate loc_b1ab52547342}"
+                               Classes="page-description"
                                HorizontalAlignment="Center" />
                 </StackPanel>
 
@@ -101,7 +77,7 @@
 
                     <!-- Server URL Config Accordion -->
                     <StackPanel Spacing="6">
-                        <Button Classes="icon-btn"
+                        <Button Classes="quiet"
                                 Command="{Binding ToggleServerConfigCommand}"
                                 HorizontalAlignment="Left"
                                 Padding="0">
@@ -136,6 +112,11 @@
                                FontWeight="Bold"
                                VerticalAlignment="Center" />
                 </Button>
+
+                <HyperlinkButton Content="{loc:Translate loc_afd25fdf17c7}"
+                                 NavigateUri="{Binding PasswordRecoveryUri}"
+                                 IsEnabled="{Binding CanRecoverPassword}"
+                                 HorizontalAlignment="Center" MinHeight="44" />
 
                 <Border IsVisible="{Binding IsLoading}"
                         Background="{DynamicResource ForgeSurface}"

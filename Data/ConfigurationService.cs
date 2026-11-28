@@ -41,9 +41,7 @@ public class ConfigurationService : IConfigurationService
 
     private static string NormalizeServerUrl(string? value)
     {
-        if (!Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri) ||
-            uri.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(uri.Host) ||
-            uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 || uri.AbsolutePath != "/")
+        if (!ServerOrigin.TryParse(value, out var uri))
             throw new ArgumentException("Enter an HTTPS backend origin, without credentials, a path, query or fragment.");
         return uri.GetLeftPart(UriPartial.Authority);
     }

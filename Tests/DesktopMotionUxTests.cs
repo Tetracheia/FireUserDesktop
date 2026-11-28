@@ -60,9 +60,9 @@ public sealed partial class WorkspaceInteractionTests
             var tabs=view.FindControl<TabControl>("WorkspaceTabs")!;var page=Assert.IsAssignableFrom<Control>(tabs.SelectedContent);
             var last=page.GetVisualDescendants().OfType<Button>().First(x=>x.IsEffectivelyVisible&&x.IsEffectivelyEnabled);last.Focus(NavigationMethod.Tab);
             view.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.F6});Dispatcher.UIThread.RunJobs();var rail=view.FindControl<Border>("NavigationRail")!;
-            Assert.True(rail.IsKeyboardFocusWithin);Assert.DoesNotContain("expanded",rail.Classes);
-            owner.MouseMove(rail.TranslatePoint(new Point(20,100),owner)!.Value);owner.MouseMove(new Point(600,100));Dispatcher.UIThread.RunJobs();Assert.DoesNotContain("expanded",rail.Classes);
-            view.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.F6});Dispatcher.UIThread.RunJobs();Assert.True(last.IsKeyboardFocusWithin);
+            Assert.True(rail.IsKeyboardFocusWithin);Assert.Contains("expanded",rail.Classes);
+            owner.MouseMove(rail.TranslatePoint(new Point(20,100),owner)!.Value);owner.MouseMove(new Point(600,100));Dispatcher.UIThread.RunJobs();Assert.Contains("expanded",rail.Classes);
+            view.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.F6});Dispatcher.UIThread.RunJobs();Assert.True(last.IsKeyboardFocusWithin);Assert.DoesNotContain("expanded",rail.Classes);
             vm.SelectedWorkspaceTab=2;search.Focus();Dispatcher.UIThread.RunJobs();Assert.True(search.IsFocused);
         }
         finally{owner.Close();vm.Chat.UnregisterEvents();await vm.DisposeAsync();}

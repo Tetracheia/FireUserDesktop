@@ -66,6 +66,12 @@ public sealed partial class WorkspaceInteractionTests
             else if(kind==WorkspaceFormKind.Vacation)vm.ShowVacationEditor=true;else vm.ShowAnnouncementEditor=true;
             Dispatcher.UIThread.RunJobs();var form=Assert.Single(view.EditorWindows);form.Width=480;form.Height=560;Dispatcher.UIThread.RunJobs();
             Assert.Empty(form.GetVisualDescendants().OfType<DatePicker>());
+            var header = Assert.Single(form.GetVisualDescendants().OfType<Border>(), border => border.Name == "ComposeHeader");
+            var heading = Assert.Single(header.GetVisualDescendants().OfType<TextBlock>());
+            Assert.Equal(form.Title, heading.Text);
+            Assert.Equal(Avalonia.Media.Colors.White, Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(heading.Foreground).Color);
+            Assert.Equal(Avalonia.Media.Color.Parse("#B83C0B"), Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(header.Background).Color);
+            Assert.NotNull(Assert.Single(header.GetVisualDescendants().OfType<PathIcon>()).Data);
             Assert.Equal(kind==WorkspaceFormKind.Vacation?2:0,form.GetVisualDescendants().OfType<CalendarDatePicker>().Count());
             Assert.Equal(kind==WorkspaceFormKind.Vacation?0:2,form.GetVisualDescendants().OfType<ComposeDateTimePicker>().Count());
             var pairs=form.GetVisualDescendants().OfType<Grid>().Where(x=>x.Classes.Contains("form-pair")).ToArray();Assert.NotEmpty(pairs);
@@ -145,7 +151,7 @@ public sealed partial class WorkspaceInteractionTests
         finally{owner.Close();vm.Chat.UnregisterEvents();await vm.DisposeAsync();}
     }
     [AvaloniaFact]
-    public async Task SidebarStartsCollapsedAndOnlyHoverExpandsWithCallLogsAfterChat()
+    public async Task SidebarStartsCollapsedAndExpandsOnHoverOrKeyboardFocus()
     {
         var (vm,_,_)=Create();var view=new WorkspaceView{DataContext=vm};var owner=new Window{Content=view,Width=1200,Height=850};owner.Show();Dispatcher.UIThread.RunJobs();
         try
@@ -154,9 +160,9 @@ public sealed partial class WorkspaceInteractionTests
             var buttons=rail.GetVisualDescendants().OfType<Button>().Where(x=>x.Classes.Contains("workspace-nav")).ToArray();
             Assert.Equal(new[]{"0","6","1","2","3","5","4"},buttons.Select(x=>x.Tag?.ToString()));
             Assert.DoesNotContain("expanded",rail.Classes);
-            buttons[0].Focus(NavigationMethod.Tab);Dispatcher.UIThread.RunJobs();Assert.DoesNotContain("expanded",rail.Classes);
+            buttons[0].Focus(NavigationMethod.Tab);Dispatcher.UIThread.RunJobs();Assert.Contains("expanded",rail.Classes);
             rail.RaiseEvent(new PointerEventArgs(InputElement.PointerEnteredEvent,rail,new Pointer(1,PointerType.Mouse,true),rail,default,0,default,default));Assert.Contains("expanded",rail.Classes);
-            buttons[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Assert.Equal(6,vm.SelectedWorkspaceTab);
+            buttons[1].Focus(NavigationMethod.Pointer);buttons[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Assert.Equal(6,vm.SelectedWorkspaceTab);
             rail.RaiseEvent(new PointerEventArgs(InputElement.PointerExitedEvent,rail,new Pointer(1,PointerType.Mouse,true),rail,default,0,default,default));Dispatcher.UIThread.RunJobs();Assert.DoesNotContain("expanded",rail.Classes);
         }
         finally{owner.Close();vm.Chat.UnregisterEvents();await vm.DisposeAsync();}

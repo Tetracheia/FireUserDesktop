@@ -42,7 +42,8 @@ public sealed class ContentMotion : AvaloniaObject
             var surface=control.GetVisualChildren().OfType<Control>().FirstOrDefault();if(surface==null)return;
             _=control.GetValue(MotionProperty)!.EnterAsync(surface,SurfaceMotion.Reduced(control));
             var focused=TopLevel.GetTopLevel(control)?.FocusManager?.GetFocusedElement() as Control;
-            if(focused==null || !focused.IsEffectivelyVisible)NavigationFocus.Restore(control);
+            if (focused == null || !focused.IsEffectivelyVisible)
+                NavigationFocus.Restore(control, focused == null ? NavigationMethod.Unspecified : NavigationMethod.Tab);
         },DispatcherPriority.Loaded);
     }
 }

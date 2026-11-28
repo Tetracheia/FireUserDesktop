@@ -270,3 +270,17 @@ runtime device testing.
 ### Call Logs
 
 A separate Call Logs tab shows authorized direct/group call summaries with direction, outcome, local time, media type and duration. History loads 50 records at a time with a stable message cursor. Select a row to create a new call (not rejoin an expired call). Missed badges use the authenticated participant’s attendance: a group call answered by others remains missed for an invitee who never joined. Busy calls are excluded. Historical summaries without attendance retain their recorded global outcome. Opening the tab acknowledges the server snapshot time via a monotonic account-scoped Redis marker. `CallLogsSeen`, call-summary messages and reconnect invalidate snapshots. History remains separate from chat read receipts. Source/build verification does not establish physical call delivery.
+
+## Desktop chat ordering and conversation rows
+
+The conversation list uses descending last-message time, then name and stable identity. A new conversation has no activity time until its first message or a server snapshot supplies one. Late events cannot replace a more recent preview, and list reordering retains the selected conversation. The thread uses chronological time and message ID for history, live arrivals and cached conversations. Loading older pages keeps duplicate IDs out of the thread. A failed page can be retried without skipping the page number.
+
+The conversation row places the sender and time above the preview, keeps unread and attachment indicators next to the preview, and exposes the per-conversation action without hover. To accept the change with test accounts, open two conversations, send newer activity to each, then resume after a disconnect. Confirm that the newest conversation remains first, its preview stays current, and the open thread retains chronological order. Load older history and switch away and back. Check for duplicate messages and confirm that an older arrival does not scroll the thread to the bottom. Repeat at a narrow window size in both themes and use Tab to reach the row action. Use only disposable test accounts and record the build, viewport, ordering and any trace IDs.
+
+The regression is covered by `DesktopRegressionTests.LateMessagesAndOverlappingPagesKeepTheThreadOrderedWithoutRollingBackThePreview`. `ChatPresentationTests` covers visual output and action visibility. No change to the API, authorization or storage schema is required.
+
+On 28 November 2026, the desktop Release build passed five native checks and 48 focused chat, desktop regression and attachment tests. Impeccable polish informed the layout review. Avalonia headless captures at 800, 1024, 1260 and 1600 pixels exercised light and dark themes. Outgoing text and replies use the darker Fire User action gradient, and message actions remain visible at rest. Live accounts and physical Windows and macOS review were outside this verification run.
+
+## Angular-aligned desktop workspace
+
+The signed-in header hosts people search and the account menu on every workspace page. The rail shows unread conversation and workplace notification counts. The Chat count measures conversations with unread activity. Notifications uses the server’s unread total. Calendar retains its own view switcher below the page heading. Desktop views share adaptive spacing, page headings, light and dark surfaces, and keyboard focus styling. See [Desktop workspace acceptance](testing/desktop-workspace-acceptance.md) for the code paths, coverage and manual checks.

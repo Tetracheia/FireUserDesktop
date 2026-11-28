@@ -1,6 +1,8 @@
 {
   "locale": "ar",
   "messages": {
+    "Pin sidebar": "تثبيت الشريط الجانبي",
+    "Unpin sidebar": "إلغاء تثبيت الشريط الجانبي",
     "(optional)": "(اختياري)",
     "+ Create schedule": "+ إنشاء جدول",
     "+{0} days": "+{0} أيام",
@@ -674,6 +676,7 @@
     "Module": "الوحدة",
     "Month calendar": "تقويم الشهر",
     "Monthly": "شهري",
+    "More": "المزيد",
     "More branches": "المزيد من الفروع",
     "More chats": "المزيد من الدردشات",
     "More filters": "المزيد من عوامل التصفية",
@@ -2552,6 +2555,7 @@
     "Follow phone": "اتباع إعدادات الهاتف",
     "For iPhone, a signed iOS development build is required.": "يلزم بناء تطوير iOS موقّع لأجهزة iPhone.",
     "ForceAuthn": "ForceAuthn",
+    "Forgot your password?": "هل نسيت كلمة المرور؟",
     "ForgeBg": "ForgeBg",
     "ForgeBgSecondary": "ForgeBgSecondary",
     "ForgeBorder": "ForgeBorder",

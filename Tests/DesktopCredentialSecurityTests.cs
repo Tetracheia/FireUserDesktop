@@ -3,7 +3,10 @@ using System.Net;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using NSubstitute;
+using UserIdentityDesktop.Core;
 using UserIdentityDesktop.Data;
+using UserIdentityDesktop.ViewModels;
 using Xunit;
 
 namespace UserIdentityDesktop.Tests;
@@ -79,6 +82,23 @@ public sealed class DesktopCredentialSecurityTests : IDisposable
         Assert.Equal("https://backend.fireuser.net", config.ServerUrl);
         Assert.Equal("synthetic-secret", config.SavedRefreshToken);
         Assert.Equal(disk, File.ReadAllText(ConfigPath));
+        var login = new LoginViewModel(Substitute.For<IAuthService>(), config) { ServerUrl = value! };
+        Assert.False(login.CanRecoverPassword);
+        Assert.Null(login.PasswordRecoveryUri);
+    }
+
+    [Fact]
+    public void PasswordRecoveryUsesTheEnteredOriginWithoutPersistingIt()
+    {
+        var config = Configuration();
+        var saved = config.ServerUrl;
+        var login = new LoginViewModel(Substitute.For<IAuthService>(), config)
+        {
+            ServerUrl = " https://example.invalid:8443/ "
+        };
+        Assert.True(login.CanRecoverPassword);
+        Assert.Equal(new Uri("https://example.invalid:8443/account/forgot-password"), login.PasswordRecoveryUri);
+        Assert.Equal(saved, config.ServerUrl);
     }
 
     [Fact]

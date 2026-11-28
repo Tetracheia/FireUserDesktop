@@ -1,7 +1,7 @@
 <Window FlowDirection="{ReflectionBinding Direction, Source={x:Static loc:LocalizedStrings.Shared}}" xmlns="https://github.com/avaloniaui" xmlns:loc="using:UserIdentityDesktop.Localization" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:UserIdentityDesktop.ViewModels"
         x:Class="UserIdentityDesktop.Views.MessageDetailsWindow" x:DataType="vm:MessageDetailsViewModel" Title="{loc:Translate loc_1c8313102993}" Width="560" Height="620" MinWidth="420" MinHeight="360" WindowStartupLocation="CenterOwner" WindowDecorations="Full" Background="{DynamicResource ForgeSurface}" Foreground="{DynamicResource ForgeTextPrimary}">
   <ScrollViewer><StackPanel Margin="24" Spacing="18">
-    <TextBlock Text="{loc:Translate loc_1c8313102993}" FontSize="22" FontWeight="SemiBold" />
+    <TextBlock Text="{loc:Translate loc_1c8313102993}" Classes="forge-dialog-heading" />
     <TextBlock Text="{Binding RefreshError}" TextWrapping="Wrap" Foreground="{DynamicResource ForgeDanger}" IsVisible="{Binding RefreshError, Converter={StaticResource NullToBoolConverter}}"/>
     <Border Classes="detail-card"><SelectableTextBlock Text="{Binding Body}" TextWrapping="Wrap" MaxHeight="130" /></Border>
     <StackPanel Spacing="8"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource Glyph.Send}" Width="17" Height="17"/><TextBlock Text="{loc:Translate loc_c16bc82bf1f0}" FontWeight="SemiBold"/></StackPanel><TextBlock Text="{Binding Sender}"/><SelectableTextBlock Text="{Binding SentAt}"/><TextBlock Text="{loc:Translate loc_d2efaae61d5a}" Classes="caption"/></StackPanel>

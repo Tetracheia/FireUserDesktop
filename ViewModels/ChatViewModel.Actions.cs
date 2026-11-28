@@ -67,7 +67,15 @@ public partial class ChatViewModel
     public void BeginReply(ChatMessageItemViewModel message) { EditingMessage = null; ReplyingMessage = message; }
     public Task OpenConversationProfileAsync() => SelectedRecipient is {} selected
         ? OpenUserProfileAsync(new UserSearchItemViewModel(new UserIdentityDesktop.Core.Models.SystemUserSearch { Id = selected.ReceiverId.ToString(), FirstName = selected.ReceiverName }, _imageService)) : Task.CompletedTask;
-    [RelayCommand] private Task OpenMyProfileAsync() => OpenUserProfileAsync(new UserSearchItemViewModel(new UserIdentityDesktop.Core.Models.SystemUserSearch { Id = CurrentUser.Id.ToString(), FirstName = CurrentUser.FirstName, LastName = CurrentUser.LastName }, _imageService));
+    [RelayCommand]
+    private Task OpenMyProfileAsync()
+    {
+        if (Workspace is { } workspace) workspace.SelectedWorkspaceTab = 0;
+        return OpenUserProfileAsync(new UserSearchItemViewModel(new UserIdentityDesktop.Core.Models.SystemUserSearch
+        {
+            Id = CurrentUser.Id.ToString(), FirstName = CurrentUser.FirstName, LastName = CurrentUser.LastName
+        }, _imageService));
+    }
     [RelayCommand] private void CancelMessageAction() { EditingMessage = null; ReplyingMessage = null; }
     public async Task DeleteMessage(ChatMessageItemViewModel message) { try { if (message.CanModify) await _chatService.DeleteMessageAsync(message.Id); } catch (Exception ex) { SendError = ex.Message; } }
     public async Task React(ChatMessageItemViewModel message, string emoji) { try { await _chatService.ReactAsync(message.Id, emoji); } catch (Exception ex) { SendError = ex.Message; } }

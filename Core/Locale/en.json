@@ -1,6 +1,8 @@
 {
   "locale": "en",
   "messages": {
+    "Pin sidebar": "Pin sidebar",
+    "Unpin sidebar": "Unpin sidebar",
     "(optional)": "(optional)",
     "+ Create schedule": "+ Create schedule",
     "+{0} days": "+{0} days",
@@ -674,6 +676,7 @@
     "Module": "Module",
     "Month calendar": "Month calendar",
     "Monthly": "Monthly",
+    "More": "More",
     "More branches": "More branches",
     "More chats": "More chats",
     "More filters": "More filters",
@@ -2552,6 +2555,7 @@
     "Follow phone": "Follow phone",
     "For iPhone, a signed iOS development build is required.": "For iPhone, a signed iOS development build is required.",
     "ForceAuthn": "ForceAuthn",
+    "Forgot your password?": "Forgot your password?",
     "ForgeBg": "ForgeBg",
     "ForgeBgSecondary": "ForgeBgSecondary",
     "ForgeBorder": "ForgeBorder",

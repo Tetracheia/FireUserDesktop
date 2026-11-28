@@ -17,3 +17,13 @@ Actual stack: Avalonia `12.1.2`, .NET `10`, CommunityToolkit MVVM; tests use xUn
 The backend issues and validates credentials/roles; parsing JWT claims here supplies local display state, not server authorization. A configuration origin change clears its transient saved refresh value; in-memory old tokens cannot authorize at the new origin, and local authentication reports false. Logout can revoke only the captured original server session and is best effort; a network failure does not restore local credentials. Generations prevent already-started old operations from restoring local state. No SQL transaction/schema or end-to-end chat encryption format changes.
 
 Readability tradeoff: temporary process-only credentials remove insecure persistence without adding cross-platform native keystore bindings or an unreviewed dependency. Restoring automatic sign-in requires a separately implemented, tested OS credential-store adapter. No guarantees are made against process/host compromise.
+
+## Password recovery handoff
+
+`LoginView` uses the platform hyperlink control. `LoginViewModel.PasswordRecoveryUri` resolves the fixed `/account/forgot-password` path using the entered HTTPS origin. The shared `Core.ServerOrigin` validator also supplies the existing configuration validation. Launching recovery leaves the account configuration and credentials untouched. The backend browser owns the rest of the workflow. The desktop credential tests check the destination and reject invalid origins before any launch.
+
+## VS Code build
+
+The default task in `.vscode/tasks.json` runs the desktop Debug project build from the workspace root. The project file builds and tests the native bridge before packaging its runtime files with the managed application. CMake Tools points at `Native`; its configure-on-open option is disabled so it does not bypass the project’s pinned SDK setup.
+
+To verify the build, open the desktop folder and run **Build Fire User Connect**. The task must finish successfully and produce `bin/Debug/net10.0/Fire User Connect.dll`. The Release test project includes credential, password recovery and workspace regressions. Both commands use the platform prerequisites in the [README](../../README.md).

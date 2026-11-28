@@ -23,6 +23,7 @@ public partial class WorkspaceView : UserControl
     internal IncomingCallWindow? ActiveIncomingWindow => incomingWindow;
     private readonly SurfaceMotion calendarMotion = new();
     private int calendarGeneration, lastCalendarIndex;
+    private bool railHovered, railKeyboardFocus;
     private readonly Dictionary<WorkspaceFormKind, WorkspaceFormWindow> editorWindows = new();
     internal IReadOnlyCollection<WorkspaceFormWindow> EditorWindows => editorWindows.Values;
     internal Func<Window?, string, Task> ShowSubmissionMessageAsync { get; set; } = SubmissionMessage.ShowAsync;
@@ -41,8 +42,19 @@ public partial class WorkspaceView : UserControl
         }, RoutingStrategies.Tunnel);
         CalendarTabs.SelectionChanged += (_, e) => { if (e.Source == CalendarTabs) AnimateCalendarTab(); };
         CalendarTabs.SizeChanged += (_, _) => UpdateCalendarFocus();
-        NavigationRail.PointerEntered += (_, _) => NavigationRail.Classes.Add("expanded");
-        NavigationRail.PointerExited += (_, _) => NavigationRail.Classes.Remove("expanded");
+        SidebarPin.IsCheckedChanged += (_, _) =>
+        {
+            WorkspaceFrame.ColumnDefinitions[0].Width = new GridLength(SidebarPin.IsChecked == true ? 210 : 70);
+            UpdateRail();
+        };
+        NavigationRail.PointerEntered += (_, _) => { railHovered = true; UpdateRail(); };
+        NavigationRail.PointerExited += (_, _) => { railHovered = false; UpdateRail(); };
+        NavigationRail.GotFocus += (_, e) =>
+        {
+            railKeyboardFocus = e.NavigationMethod is Avalonia.Input.NavigationMethod.Tab or Avalonia.Input.NavigationMethod.Directional;
+            UpdateRail();
+        };
+        NavigationRail.LostFocus += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(UpdateRail);
         SizeChanged += (_, _) => UpdateLayoutMode();
 
         MonthCalendar.CreateScheduleRequested += (day, time) =>
@@ -55,6 +67,7 @@ public partial class WorkspaceView : UserControl
         WorkspaceTabs.SelectionChanged += (_, e) =>
         {
             if (e.Source != WorkspaceTabs) return;
+            if (WorkspaceTabs.SelectedIndex == 2) CalendarScroll.Offset = default;
             foreach (var button in NavigationRail.GetVisualDescendants().OfType<Button>())
                 button.Classes.Set("active", int.TryParse(button.Tag?.ToString(), out var index) && index == WorkspaceTabs.SelectedIndex);
         };
@@ -67,6 +80,8 @@ public partial class WorkspaceView : UserControl
             UpdateMotion(); UpdateLayoutMode();
         };
     }
+    private void UpdateRail() => NavigationRail.Classes.Set("expanded", SidebarPin.IsChecked == true || railHovered || (railKeyboardFocus && NavigationRail.IsKeyboardFocusWithin));
+
     internal Func<Window, string, string, Task<bool>>? ShowReviewAsync { get; set; }
     private async Task<bool> ConfirmReview(string title, string details)
     {
@@ -94,13 +109,14 @@ public partial class WorkspaceView : UserControl
         {
             if (generation != calendarGeneration || !this.IsAttachedToVisualTree()) return;
             UpdateCalendarFocus();
+            CalendarScroll.Offset = default;
             _ = calendarMotion.EnterAsync(model?.IsVacationTab == true ? VacationPage : CalendarBrowser, SurfaceMotion.Reduced(this), forward: forward);
         }, Avalonia.Threading.DispatcherPriority.Loaded);
     }
     private void UpdateLayoutMode()
     {
         CalendarLayout.ColumnDefinitions = new ColumnDefinitions("*");
-        CalendarLayout.RowDefinitions = new RowDefinitions("Auto,*");
+        CalendarLayout.RowDefinitions = new RowDefinitions("Auto,Auto,*");
         CalendarBrowser.Margin = new Thickness(0);
         AnnouncementsLayout.ColumnDefinitions = new ColumnDefinitions("*");
         AnnouncementsLayout.RowDefinitions = new RowDefinitions("Auto,*,Auto");

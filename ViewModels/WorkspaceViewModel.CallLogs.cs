@@ -19,7 +19,11 @@ public partial class WorkspaceViewModel
     private string? callLogsCursor;
     private DateTime callLogsObserved;
     private readonly SemaphoreSlim callLogsGate = new(1,1);
-    partial void OnSelectedWorkspaceTabChanged(int value) { if(value==6) _=RefreshCallLogsAsync(); }
+    partial void OnSelectedWorkspaceTabChanged(int value)
+    {
+        if (value == 0 && Chat.SelectedRecipient is { IsSeen: false }) Chat.MarkSelectedConversationSeen();
+        if (value == 6) _ = RefreshCallLogsAsync();
+    }
     private void OnCallLogMessage(ChatMessage message) { if(message.CallSummary != null) InvalidateCallLogs(); }
     private void InvalidateCallLogs() => Dispatcher.UIThread.Post(()=>{if(!disposed)_=RefreshCallLogsAsync();});
     public async Task RefreshCallLogsAsync()

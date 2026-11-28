@@ -18,7 +18,14 @@ public partial class LoginViewModel : ViewModelBase
     private string _password = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PasswordRecoveryUri), nameof(CanRecoverPassword))]
     private string _serverUrl = string.Empty;
+
+    public Uri? PasswordRecoveryUri => ServerOrigin.TryParse(ServerUrl, out var origin)
+        ? new Uri(origin, "/account/forgot-password")
+        : null;
+
+    public bool CanRecoverPassword => PasswordRecoveryUri is not null;
 
     [ObservableProperty]
     private bool _showServerConfig;

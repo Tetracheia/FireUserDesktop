@@ -10,6 +10,7 @@ using Avalonia.VisualTree;
 using Avalonia.Threading;
 using Avalonia.Interactivity;
 using UserIdentityDesktop.Core.Models;
+using UserIdentityDesktop.Core.Locale;
 
 namespace UserIdentityDesktop.Views;
 
@@ -21,6 +22,7 @@ public partial class ScheduleCalendar : UserControl
         AvaloniaProperty.Register<ScheduleCalendar, IEnumerable<CalendarItem>?>(nameof(Items));
     public DateTimeOffset? FocusDate { get => GetValue(FocusDateProperty); set => SetValue(FocusDateProperty, value); }
     public IEnumerable<CalendarItem>? Items { get => GetValue(ItemsProperty); set => SetValue(ItemsProperty, value); }
+    private readonly TextBlock[] weekdays = new TextBlock[7];
     private readonly Button[] days = new Button[42];
     private INotifyCollectionChanged? observed;
     private bool attached;
@@ -32,10 +34,10 @@ public partial class ScheduleCalendar : UserControl
         UpdateHours();
         MinuteChoice.ItemsSource = Enumerable.Range(0, 60).Select(x => x.ToString("00")).ToArray();
         HourChoice.SelectedIndex = 9; MinuteChoice.SelectedIndex = 0;
-        var names = new[] { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
-        for (var i = 0; i < names.Length; i++)
+        for (var i = 0; i < weekdays.Length; i++)
         {
-            var label = new TextBlock { Text = names[i], Classes = { "calendar-weekday" } };
+            var label = new TextBlock { Classes = { "calendar-weekday" } };
+            weekdays[i] = label;
             Grid.SetColumn(label, i); DayGrid.Children.Add(label);
         }
         for (var i = 0; i < days.Length; i++)
@@ -79,7 +81,10 @@ public partial class ScheduleCalendar : UserControl
     {
         var selected = FocusDate?.Date ?? DateTime.Today;
         var start = MonthStart(selected);
-        MonthTitle.Text = selected.ToString("MMMM yyyy");
+        var culture = LocaleCatalog.DisplayCulture;
+        MonthTitle.Text = selected.ToString("MMMM yyyy", culture);
+        for (var i = 0; i < weekdays.Length; i++)
+            weekdays[i].Text = culture.DateTimeFormat.AbbreviatedDayNames[i];
         var entries = (Items ?? Array.Empty<CalendarItem>()).Where(x => !x.Cancelled).OrderBy(x => x.StartUtc).ToArray();
         for (var i = 0; i < days.Length; i++)
         {
@@ -104,21 +109,21 @@ public partial class ScheduleCalendar : UserControl
             days[i].Classes.Set("today", date == DateTime.Today);
             Avalonia.Automation.AutomationProperties.SetName(days[i], $"{date:D}, {items.Length} scheduled items");
         }
-        SelectedDayTitle.Text = selected.ToString("dddd, d MMMM");
+        SelectedDayTitle.Text = selected.ToString("dddd, d MMMM", culture);
         HourlyAgenda.Children.Clear();
         for (var hour = 0; hour < 24; hour++)
         {
             var at = hour;
             var from = selected.AddHours(hour);
             var items = entries.Where(x => x.StartUtc.ToLocalTime() < from.AddHours(1) && x.EndUtc.ToLocalTime() > from).ToArray();
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("72,*"), MinHeight = 48 };
-            var label = new Button { Content = WorkClock.Time(from), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("96,*"), ColumnSpacing = 8, MinHeight = 40 };
+            var label = new Button { Content = WorkClock.Time(from), Classes = { "quiet", "calendar-hour" }, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
             label.Click += (_, _) => HourChoice.SelectedIndex = at;
             row.Children.Add(label);
             Control content;
             if (items.Length == 0)
             {
-                var create = new Button { [!Button.ContentProperty] = UserIdentityDesktop.Localization.LocalizedStrings.Bind("+ Create schedule"), Classes = { "calendar-slot" }, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
+                var create = new Button { [!Button.ContentProperty] = UserIdentityDesktop.Localization.LocalizedStrings.Bind("+ Create schedule"), Classes = { "quiet", "calendar-slot" }, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
                 create.Click += (_, _) => CreateScheduleRequested?.Invoke(selected, TimeSpan.FromHours(at));
                 content = create;
             }
@@ -127,6 +132,7 @@ public partial class ScheduleCalendar : UserControl
         }
     }
 
+    private void LocaleChanged() { UpdateHours(); RefreshDays(); }
     private void UpdateHours(){var hour=HourChoice.SelectedIndex;HourChoice.ItemsSource=Enumerable.Range(0,24).Select(x=>WorkClock.Time(DateTime.Today.AddHours(x))).ToArray();HourChoice.SelectedIndex=hour;}
     private void ClockChanged(object? sender,System.ComponentModel.PropertyChangedEventArgs e){if(e.PropertyName is nameof(UserIdentityDesktop.ViewModels.ClockDisplaySettings.TwelveHour) or nameof(UserIdentityDesktop.ViewModels.ClockDisplaySettings.Identifier)){UpdateHours();RefreshDays();}}
     private void Create_Click(object? sender, RoutedEventArgs e) =>
@@ -148,6 +154,7 @@ public partial class ScheduleCalendar : UserControl
     {
         base.OnAttachedToVisualTree(e);
         attached = true;
+        LocaleCatalog.Changed += LocaleChanged;
         UserIdentityDesktop.ViewModels.ClockDisplaySettings.Shared.PropertyChanged+=ClockChanged;
         UpdateHours();
         if (observed != null) { observed.CollectionChanged -= ItemsChanged; observed.CollectionChanged += ItemsChanged; }
@@ -156,6 +163,7 @@ public partial class ScheduleCalendar : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         attached = false;
+        LocaleCatalog.Changed -= LocaleChanged;
         UserIdentityDesktop.ViewModels.ClockDisplaySettings.Shared.PropertyChanged-=ClockChanged;
         if (observed != null) observed.CollectionChanged -= ItemsChanged;
         base.OnDetachedFromVisualTree(e);

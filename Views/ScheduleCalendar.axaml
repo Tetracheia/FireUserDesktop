@@ -1,16 +1,16 @@
-<UserControl FlowDirection="{ReflectionBinding Direction, Source={x:Static loc:LocalizedStrings.Shared}}" xmlns="https://github.com/avaloniaui" xmlns:loc="using:UserIdentityDesktop.Localization" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<UserControl FlowDirection="{ReflectionBinding Direction, Source={x:Static loc:LocalizedStrings.Shared}}" xmlns="https://github.com/avaloniaui" xmlns:loc="using:UserIdentityDesktop.Localization" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:views="using:UserIdentityDesktop.Views"
              x:Class="UserIdentityDesktop.Views.ScheduleCalendar">
   <UserControl.Styles>
     <Style Selector="Button.calendar-day">
       <Setter Property="Background" Value="{DynamicResource ForgeSurfaceCard}" />
       <Setter Property="Foreground" Value="{DynamicResource ForgeTextPrimary}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ForgeBorder}" />
-      <Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="9" /><Setter Property="Margin" Value="2" />
+      <Setter Property="BorderThickness" Value="0,0,1,1" /><Setter Property="CornerRadius" Value="0" />
       <Setter Property="Padding" Value="8" /><Setter Property="MinHeight" Value="76" />
       <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="VerticalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="VerticalContentAlignment" Value="Top" />
     </Style>
-    <Style Selector="Button.calendar-day.today"><Setter Property="BorderBrush" Value="{DynamicResource ForgePrimary}" /></Style>
+    <Style Selector="Button.calendar-day.today"><Setter Property="Background" Value="{DynamicResource ForgePrimaryGradientSubtle}" /></Style>
     <Style Selector="Button.calendar-day.outside"><Setter Property="Opacity" Value="0.45" /></Style>
     <Style Selector="Button.calendar-day.selected /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource ForgePrimaryGradientSubtle}" />
@@ -18,6 +18,12 @@
     </Style>
     <Style Selector="TextBlock.calendar-entry"><Setter Property="Foreground" Value="{DynamicResource ForgePrimary}" /><Setter Property="FontSize" Value="10" /></Style>
     <Style Selector="TextBlock.calendar-weekday"><Setter Property="Foreground" Value="{DynamicResource ForgeTextSecondary}" /><Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="Margin" Value="0,8" /></Style>
+    <Style Selector="Button.calendar-hour, Button.calendar-slot">
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Padding" Value="8,6" />
+      <Setter Property="MinHeight" Value="36" />
+    </Style>
+    <Style Selector="Button.calendar-hour"><Setter Property="views:DesktopIconography.Enabled" Value="False" /></Style>
   </UserControl.Styles>
   <StackPanel Spacing="12">
 
@@ -29,7 +35,9 @@
     </Grid>
     <WrapPanel ItemSpacing="14" LineSpacing="7"><StackPanel Orientation="Horizontal" Spacing="5"><Ellipse Width="7" Height="7" Fill="#6D89DC"/><TextBlock Text="{loc:Translate loc_8d14f6e72de8}" Classes="caption"/></StackPanel><StackPanel Orientation="Horizontal" Spacing="5"><Ellipse Width="7" Height="7" Fill="#AF7DE4"/><TextBlock Text="{loc:Translate loc_bca705b63a3c}" Classes="caption"/></StackPanel><StackPanel Orientation="Horizontal" Spacing="5"><Ellipse Width="7" Height="7" Fill="#DB952C"/><TextBlock Text="{loc:Translate loc_b3a60e61a523}" Classes="caption"/></StackPanel><StackPanel Orientation="Horizontal" Spacing="5"><Ellipse Width="7" Height="7" Fill="#359B84"/><TextBlock Text="{loc:Translate loc_92930e0fb3a8}" Classes="caption"/></StackPanel><StackPanel Orientation="Horizontal" Spacing="5"><Ellipse Width="7" Height="7" Fill="#D66985"/><TextBlock Text="{loc:Translate loc_5939d51663b5}" Classes="caption"/></StackPanel></WrapPanel>
     <Border BorderBrush="{DynamicResource ForgeBorder}" BorderThickness="1,1,0,0" CornerRadius="12" ClipToBounds="True">
-      <Grid x:Name="DayGrid" ColumnDefinitions="*,*,*,*,*,*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" />
+      <Grid x:Name="DayGrid" ColumnDefinitions="*,*,*,*,*,*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+        <Border Grid.ColumnSpan="7" Background="{DynamicResource ForgeBgSecondary}" />
+      </Grid>
     </Border>
     <TextBlock x:Name="SelectedDayTitle" FontSize="18" FontWeight="SemiBold" Margin="0,8,0,0" />
     <Grid ColumnDefinitions="*,Auto,Auto,Auto">
@@ -38,6 +46,6 @@
       <ComboBox x:Name="MinuteChoice" Grid.Column="2" SelectedIndex="0" MinWidth="65" Margin="6,0" AutomationProperties.Name="{loc:Translate loc_8eb6f6a1af67}" />
       <Button Grid.Column="3" Content="{loc:Translate loc_5b08f3c71912}" Click="Create_Click" />
     </Grid>
-    <ScrollViewer MaxHeight="460"><StackPanel x:Name="HourlyAgenda" Spacing="0" /></ScrollViewer>
+    <StackPanel x:Name="HourlyAgenda" Spacing="2" />
   </StackPanel>
 </UserControl>

@@ -99,9 +99,17 @@ public sealed partial class ChatPresentationTests
         var (workspace,_) = Model(); var view = new ChatView { DataContext = workspace.Chat };
         var window = new Window { Width = 1260, Height = 850, RequestedThemeVariant = light ? ThemeVariant.Light : ThemeVariant.Dark, Content = view };
         window.Show(); Dispatcher.UIThread.RunJobs();
+        var conversations = view.FindControl<ListBox>("ConversationList")!;
+        var actions = conversations.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("recipient-more")).ToArray();
+        Assert.NotEmpty(actions);
+        Assert.All(actions, button => Assert.Equal(1d, button.Opacity));
         var rows = view.GetVisualDescendants().OfType<Grid>().Where(x => x.Classes.Contains("msg-row")).ToArray(); Assert.NotEmpty(rows);
         var bubbles = rows.SelectMany(x=>x.GetVisualDescendants().OfType<Border>()).Where(x=>x.Classes.Contains("msg-bubble")).ToArray();
         Assert.Contains(bubbles,x=>x.Classes.Contains("mine") && x.Background is Avalonia.Media.LinearGradientBrush && x.CornerRadius == new CornerRadius(16,16,4,16));
+        var reply = bubbles.Where(bubble => bubble.Classes.Contains("mine"))
+            .SelectMany(bubble => bubble.GetVisualDescendants().OfType<TextBlock>())
+            .First(text => text.Classes.Contains("reply-label") && text.IsEffectivelyVisible);
+        Assert.Equal(Avalonia.Media.Colors.White, Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(reply.Foreground).Color);
         Assert.Contains(bubbles,x=>!x.Classes.Contains("mine") && x.BorderThickness == new Thickness(1) && x.CornerRadius == new CornerRadius(16,16,16,4));
         Assert.DoesNotContain(rows.SelectMany(x => x.GetVisualDescendants().OfType<Button>()), x => x.Content?.ToString() is "Edit" or "Delete" or "React" or "Details");
         Save(window,light ? "chat-light.png" : "chat-dark.png");

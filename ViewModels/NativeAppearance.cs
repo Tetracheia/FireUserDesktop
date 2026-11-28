@@ -7,7 +7,7 @@ public static class NativeAppearance
 {
     private static readonly (string Key,string Dark,string Light)[] Colors = [
         ("ForgeBg","#121316","#F5F4F0"),("ForgeBgSecondary","#18191E","#EBE8E2"),
-        ("ForgeSurface","#1C1D23","#FFFFFF"),("ForgeSurfaceCard","#1A1B21","#FFFFFF"),
+        ("ForgeSurface","#1C1D23","#FFFFFF"),("ForgeSurfaceSolid","#1F2026","#FFFFFF"),("ForgeSurfaceCard","#1A1B21","#FFFFFF"),
         ("ForgeSurfaceHover","#262830","#F7F4EF"),("ForgeBubbleReceived","#22242B","#FFFFFF"),
         ("ForgeBubbleSent","#3D2C25","#FFF0E6"),("ForgeBubbleSentBorder","#66503A","#F0D5C0")];
     public static Dictionary<string,Color> Palette(int level)

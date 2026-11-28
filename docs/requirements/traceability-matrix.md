@@ -10,7 +10,11 @@ Test class: `Tests/DesktopCredentialSecurityTests.cs`. Scripts: [deterministic r
 | FR-SEC-002, NFR-SEC-001 | `Data/ConfigurationService.cs` JSON exclusion and load cleanup | `Configuration_PersistsPreferencesButNeverRefreshCredentials`; `Configuration_LoadRemovesLegacyCredentialsBeforeUse` | UAT-SEC-001, SEC-DESK-001 |
 | FR-SEC-003, NFR-SEC-003 | `Data/AuthService.cs` session generation and logout | `Auth_LateLoginOrRefreshCannotRestoreLoggedOutSession`; `Auth_LateLogoutResponseCannotClearNewLogin` | UAT-SEC-004, SEC-DESK-004 |
 | FR-SEC-004 | `Data/ConfigurationService.cs` load/save | `Configuration_MalformedFileFailsWithoutOverwritingIt` | UAT-SEC-005, SEC-DESK-005 |
-| NFR-SEC-002 | Existing interfaces/callers and successor credentials | Existing `ApiContractTests.Refresh_RotatesBothCredentials_AndNextRefreshUsesSuccessor` (full suite blocked by native build); new focused tests above | Compatibility remains a full-suite gate |
+| NFR-SEC-002 | Existing interfaces/callers and successor credentials | Existing `ApiContractTests.Refresh_RotatesBothCredentials_AndNextRefreshUsesSuccessor` and focused cases above | Verified in the Linux Release suite on 28 November 2026 |
 | NFR-SEC-004 | Both `tests/security/` launchers | Executed positive regression launcher and foreign-target rejection checks | Tool evidence in security results |
 
 Conceptual schema: reviewed unchanged domain, local persistence impact documented. Sequence/use case: created for changed behavior. Non-security feature requirements and uninspected legacy modules: not claimed reviewed.
+
+## Desktop chat recency and timeline
+
+Conversation recency, stable selection and chronological history merge use `ViewModels/ChatViewModel.cs`. Conversation row readability and action access use `Views/ChatView.axaml`. Functional and usability acceptance is recorded in [Desktop chat ordering and conversation rows](../native-collaboration.md#desktop-chat-ordering-and-conversation-rows). Conceptual schema, use cases and sequence flows were reviewed unchanged.

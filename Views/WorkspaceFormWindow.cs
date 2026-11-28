@@ -44,7 +44,7 @@ internal sealed class WorkspaceFormWindow : Window
             { field.Input.BringIntoView();if(field.Input is ComposeDateTimePicker dateTime)dateTime.FocusTrigger();else field.Input.Focus();field.Message.BringIntoView(); }
         };
         var statusContent = new StackPanel { Spacing = 8 };statusContent.Children.Add(feedbackText);statusContent.Children.Add(goToField);
-        var feedback = new Border { Name = "FormStatus", Focusable = true, Margin = new Thickness(24,0,24,12), Padding = new Thickness(12), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(3,0,0,0), Child = new ScrollViewer { MaxHeight = 80, Content = statusContent } };
+        var feedback = new Border { Name = "FormStatus", Focusable = true, Margin = new Thickness(24,0,24,12), Padding = new Thickness(12), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Child = new ScrollViewer { MaxHeight = 80, Content = statusContent } };
         feedback.Bind(Border.BackgroundProperty,this.GetResourceObservable("ForgeBgSecondary"));feedback.Bind(Border.BorderBrushProperty,this.GetResourceObservable("ForgePrimary"));
         feedback.Bind(IsVisibleProperty,new Binding(nameof(model.Feedback)) { Converter = NullToBoolConverter.Instance });AutomationProperties.SetName(feedback,"Form status");
         var progress = new ProgressBar { IsIndeterminate = true, Height = 3 }; progress.Bind(IsVisibleProperty,new Binding(nameof(model.IsLoading)));
@@ -63,8 +63,31 @@ internal sealed class WorkspaceFormWindow : Window
         var formBody = editor is ScrollViewer { Content:Border {Child:Panel single} } ? single
             : (editor as ScrollViewer)?.Content is Panel grouped ? grouped.Children.OfType<Border>().Last(x=>x.Classes.Contains("compose-card")).Child as Panel : null;
         formBody?.Children.Add(footerStack);
-        var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*") };
-        layout.Children.Add(progress);layout.Children.Add(feedback);Grid.SetRow(feedback,1);layout.Children.Add(editor);Grid.SetRow(editor,2);Grid.SetColumn(editor,0);Grid.SetRowSpan(editor,1);
+        var title = new TextBlock
+        {
+            Name = "ComposeHeading",
+            Classes = { "compose-heading" },
+            [!TextBlock.TextProperty] = UserIdentityDesktop.Localization.LocalizedStrings.Bind(Title)
+        };
+        var icon = new PathIcon { Width = 22, Height = 22 };
+        var glyph = kind switch
+        {
+            WorkspaceFormKind.Calendar => "Glyph.Calendar",
+            WorkspaceFormKind.Vacation => "Glyph.Clock",
+            _ => "Glyph.Announce"
+        };
+        icon.Bind(PathIcon.DataProperty, this.GetResourceObservable(glyph));
+        AutomationProperties.SetHeadingLevel(title, 1);
+        var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 12 };
+        Grid.SetColumn(title, 1);
+        heading.Children.Add(icon);
+        heading.Children.Add(title);
+        var header = new Border { Name = "ComposeHeader", Classes = { "compose-header" }, Child = heading };
+        var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*") };
+        layout.Children.Add(header);
+        Grid.SetRow(progress, 1); layout.Children.Add(progress);
+        Grid.SetRow(feedback, 2); layout.Children.Add(feedback);
+        Grid.SetRow(editor, 3); layout.Children.Add(editor);
         Content = layout; motion = new WindowMotion(this);
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.Enter, OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control), Command = kind switch { WorkspaceFormKind.Calendar => model.SubmitCalendarFormCommand, WorkspaceFormKind.Vacation => model.ReviewVacationRequestCommand, _ => model.PublishCommand } });
         var dateOpenHandlers=new Dictionary<CalendarDatePicker,EventHandler<PointerPressedEventArgs>>();

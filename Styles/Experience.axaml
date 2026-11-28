@@ -3,12 +3,31 @@
   <Style Selector="Window"><Setter Property="views:AdaptivePresentation.Enabled" Value="True" /><Setter Property="FontSize" Value="14" /></Style>
   <Style Selector="TextBlock.caption"><Setter Property="FontSize" Value="12" /><Setter Property="LineHeight" Value="18" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
   <Style Selector="TextBlock.section-label"><Setter Property="FontSize" Value="12" /></Style>
-  <Style Selector="TextBox, ComboBox, CalendarDatePicker"><Setter Property="MinHeight" Value="40" /></Style>
+  <Style Selector="TextBox, ComboBox, CalendarDatePicker"><Setter Property="MinHeight" Value="42" /></Style>
   <Style Selector="Button:not(.workspace-nav):not(.fire-toast-action)"><Setter Property="MinHeight" Value="38" /></Style>
   <Style Selector="Button.square"><Setter Property="Width" Value="40" /><Setter Property="Height" Value="40" /><Setter Property="Padding" Value="10" /></Style>
-  <Style Selector="Button, ComboBox, CheckBox, RadioButton, TabItem, ListBoxItem">
-    <Setter Property="FocusAdorner"><FocusAdornerTemplate><Border BorderBrush="{DynamicResource ForgeTextPrimary}" BorderThickness="2" CornerRadius="8" IsHitTestVisible="False" /></FocusAdornerTemplate></Setter>
+  <Style Selector="Border.workspace-header">
+    <Setter Property="Background" Value="{DynamicResource ForgeSurfaceSolid}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ForgeBorder}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="24,10" />
+    <Setter Property="MinHeight" Value="68" />
   </Style>
+  <Style Selector="Window.compact-window Border.workspace-header"><Setter Property="Padding" Value="16,10" /></Style>
+  <Style Selector=":is(Panel).workspace-page"><Setter Property="Margin" Value="24" /></Style>
+  <Style Selector="Window.compact-window :is(Panel).workspace-page"><Setter Property="Margin" Value="16" /></Style>
+  <Style Selector="PathIcon.page-heading-icon">
+    <Setter Property="Foreground" Value="{DynamicResource ForgePrimary}" />
+    <Setter Property="Width" Value="20" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.forge-dialog-heading"><Setter Property="FontSize" Value="22" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
+  <Style Selector="TextBlock.page-description">
+    <Setter Property="Foreground" Value="{DynamicResource ForgeTextSecondary}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="Button.header-account"><Setter Property="MinHeight" Value="40" /><Setter Property="CornerRadius" Value="12" /></Style>
   <Style Selector="Window.compact-window Border.forge-card, Window.compact-window Border.workspace-panel"><Setter Property="Padding" Value="16" /></Style>
   <Style Selector="ContentControl.header-search"><Setter Property="Width" Value="430" /></Style>
   <Style Selector="Window.compact-window ContentControl.header-search"><Setter Property="Width" Value="280" /></Style>

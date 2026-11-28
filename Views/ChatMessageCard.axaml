@@ -5,10 +5,11 @@
     <Style Selector="Grid.msg-row.theirs"><Setter Property="HorizontalAlignment" Value="Left" /></Style>
     <Style Selector="Grid.msg-row.call"><Setter Property="HorizontalAlignment" Value="Center" /></Style>
     <Style Selector="Border.msg-bubble"><Setter Property="Background" Value="{DynamicResource ForgeBubbleReceived}" /><Setter Property="BorderBrush" Value="{DynamicResource ForgeBorder}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="16,16,16,4" /><Setter Property="Padding" Value="12,9" /><Setter Property="HorizontalAlignment" Value="Left" /></Style>
-    <Style Selector="Border.msg-bubble.mine"><Setter Property="Background" Value="{DynamicResource ForgePrimaryGradient}" /><Setter Property="BorderBrush" Value="{DynamicResource ForgeBubbleSentBorder}" /><Setter Property="CornerRadius" Value="16,16,4,16" /><Setter Property="BoxShadow" Value="0 4 14 0 #4DFF4500" /><Setter Property="HorizontalAlignment" Value="Right" /></Style>
-    <Style Selector="Border.msg-bubble.mine TextBlock"><Setter Property="Foreground" Value="White" /></Style>
-    <Style Selector="Border.msg-bubble.mine TextBlock.caption"><Setter Property="Foreground" Value="#D9FFFFFF" /></Style>
-    <Style Selector="Button.message-more"><Setter Property="Opacity" Value="0.15" /><Setter Property="Width" Value="28" /><Setter Property="Height" Value="28" /><Setter Property="Padding" Value="6" /><Setter Property="Margin" Value="4,3" /></Style>
+    <Style Selector="Border.msg-bubble.mine"><Setter Property="Background" Value="{DynamicResource ForgeActionGradient}" /><Setter Property="BorderBrush" Value="{DynamicResource ForgeBubbleSentBorder}" /><Setter Property="CornerRadius" Value="16,16,4,16" /><Setter Property="HorizontalAlignment" Value="Right" /></Style>
+    <Style Selector="Border.msg-bubble TextBlock.reply-label"><Setter Property="Foreground" Value="{DynamicResource ForgeTextSecondary}" /></Style>
+    <Style Selector="Border.msg-bubble.mine TextBlock"><Setter Property="Foreground" Value="{DynamicResource ForgeOnPrimary}" /></Style>
+    <Style Selector="Border.msg-bubble.mine TextBlock.reply-label"><Setter Property="Foreground" Value="{DynamicResource ForgeOnPrimary}" /></Style>
+    <Style Selector="Button.message-more"><Setter Property="Opacity" Value="0.85" /><Setter Property="Width" Value="28" /><Setter Property="Height" Value="28" /><Setter Property="Padding" Value="6" /><Setter Property="Margin" Value="4,3" /></Style>
     <Style Selector="Grid.msg-row:pointerover Button.message-more, Button.message-more:focus"><Setter Property="Opacity" Value="1" /></Style>
   </UserControl.Styles>
                 <Grid Classes="msg-row" Classes.mine="{Binding IsMine}" Classes.theirs="{Binding !IsMine}" Classes.call="{Binding IsCall}" ColumnDefinitions="*,Auto" Margin="0,5" MaxWidth="560" ContextRequested="Message_ContextRequested">
@@ -17,7 +18,7 @@
                     <views:AttachmentBundle Message="{Binding}" IsVisible="{Binding HasAttachments}" />
                     <Border Classes="msg-bubble" Classes.mine="{Binding IsMine}" IsVisible="{Binding HasBubble}">
                       <StackPanel Spacing="6">
-                      <Border BorderBrush="{DynamicResource ForgePrimary}" BorderThickness="2,0,0,0" Padding="9,3" IsVisible="{Binding HasReply}"><TextBlock Text="{Binding ReplyLabel}" FontSize="11" Foreground="{DynamicResource ForgeTextSecondary}" /></Border>
+                      <Border BorderBrush="{DynamicResource ForgePrimary}" BorderThickness="2,0,0,0" Padding="9,3" IsVisible="{Binding HasReply}"><TextBlock Classes="reply-label" Text="{Binding ReplyLabel}" FontSize="11" TextWrapping="Wrap" /></Border>
                       <TextBlock Text="{Binding Text}" FontFamily="fonts:Outfit#Outfit, Noto Color Emoji, Segoe UI Emoji, Apple Color Emoji" FontSize="14" TextWrapping="Wrap" LineHeight="21" IsVisible="{Binding HasText}" />
                       </StackPanel>
                     </Border>

@@ -1,3 +1,4 @@
 {
-    "cmake.sourceDirectory": "D:/Projects/Desktop/Native"
+    "cmake.sourceDirectory": "${workspaceFolder}/Native",
+    "cmake.configureOnOpen": false
 }

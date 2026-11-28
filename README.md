@@ -19,7 +19,12 @@ see [building release packages](docs/building-release-packages.md).
 For development install .NET 10, PowerShell 7, CMake 3.24+ and a C++20 compiler.
 On Windows install Visual Studio's Desktop development with C++ workload.
 On Linux install the X11/XTest development packages (`libx11-dev libxtst-dev`).
-Build on the intended operating system and architecture:
+Build on the intended operating system and architecture. In VS Code, open the
+desktop repository folder and run **Build Fire User Connect** with the default
+build shortcut. It runs the Debug project build, including the native CMake
+targets. Use Azure Repos as the primary Git remote for this checkout.
+
+From a terminal, build and run Release with:
 
 ```powershell
 pwsh ./scripts/build-native.ps1

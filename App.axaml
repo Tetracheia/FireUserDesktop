@@ -75,6 +75,7 @@
                     <SolidColorBrush x:Key="ForgeBg" Color="#121316" />
                     <SolidColorBrush x:Key="ForgeBgSecondary" Color="#18191E" />
                     <SolidColorBrush x:Key="ForgeSurface" Color="#1C1D23" />
+                    <SolidColorBrush x:Key="ForgeSurfaceSolid" Color="#1F2026" />
                     <SolidColorBrush x:Key="ForgeSurfaceCard" Color="#1A1B21" />
                     <SolidColorBrush x:Key="ForgeSurfaceHover" Color="#262830" />
                     <SolidColorBrush x:Key="ForgeBorder" Color="#17FFFFFF" />
@@ -93,6 +94,7 @@
                     <SolidColorBrush x:Key="ForgeBg" Color="#F5F4F0" />
                     <SolidColorBrush x:Key="ForgeBgSecondary" Color="#EBE8E2" />
                     <SolidColorBrush x:Key="ForgeSurface" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="ForgeSurfaceSolid" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="ForgeSurfaceCard" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="ForgeSurfaceHover" Color="#F7F4EF" />
                     <SolidColorBrush x:Key="ForgeBorder" Color="#1F322823" />

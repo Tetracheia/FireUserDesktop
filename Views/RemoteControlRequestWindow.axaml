@@ -5,7 +5,7 @@
         Title="{loc:Translate loc_9ead07b44dfa}" Background="{DynamicResource ForgeSurface}" Foreground="{DynamicResource ForgeTextPrimary}">
   <Border Padding="20" BorderBrush="{DynamicResource ForgePrimary}" BorderThickness="2" CornerRadius="12">
     <StackPanel Spacing="12">
-      <TextBlock Text="{loc:Translate loc_9ead07b44dfa}" FontSize="18" FontWeight="SemiBold" />
+      <TextBlock Text="{loc:Translate loc_9ead07b44dfa}" Classes="forge-dialog-heading" />
       <TextBlock Text="{Binding ControlRequesterName, StringFormat='{}{0} requests keyboard and mouse control of your shared desktop.'}" TextWrapping="Wrap" />
       <TextBlock Text="{loc:Translate loc_890a81de0498}" TextWrapping="Wrap" />
       <TextBlock x:Name="Countdown" AutomationProperties.LiveSetting="Polite" />

@@ -1,6 +1,8 @@
 {
   "locale": "el",
   "messages": {
+    "Pin sidebar": "Καρφίτσωμα πλαϊνής στήλης",
+    "Unpin sidebar": "Ξεκαρφίτσωμα πλαϊνής στήλης",
     "(optional)": "(προαιρετικό)",
     "+ Create schedule": "+ Δημιουργία προγράμματος",
     "+{0} days": "+{0} ημέρες",
@@ -674,6 +676,7 @@
     "Module": "Ενότητα",
     "Month calendar": "Μηνιαίο ημερολόγιο",
     "Monthly": "Μηνιαία",
+    "More": "Περισσότερα",
     "More branches": "Περισσότεροι κλάδοι",
     "More chats": "Περισσότερες συνομιλίες",
     "More filters": "Περισσότερα φίλτρα",
@@ -2552,6 +2555,7 @@
     "Follow phone": "Σύμφωνα με το τηλέφωνο",
     "For iPhone, a signed iOS development build is required.": "Για iPhone απαιτείται υπογεγραμμένη έκδοση ανάπτυξης iOS.",
     "ForceAuthn": "ForceAuthn",
+    "Forgot your password?": "Ξεχάσατε τον κωδικό πρόσβασης;",
     "ForgeBg": "ForgeBg",
     "ForgeBgSecondary": "ForgeBgSecondary",
     "ForgeBorder": "ForgeBorder",

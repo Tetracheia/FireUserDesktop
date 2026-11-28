@@ -144,6 +144,64 @@ public sealed class DesktopRegressionTests
         vm.Chat.UnregisterEvents(); await vm.DisposeAsync();
     }
     [AvaloniaFact]
+    public async Task LateMessagesAndOverlappingPagesKeepTheThreadOrderedWithoutRollingBackThePreview()
+    {
+        var (vm, service, _, _) = Create();
+        var chat = vm.Chat;
+        var peer = new RecipientItemViewModel { ReceiverId = Guid.NewGuid(), ReceiverName = "Peer" };
+        var other = new RecipientItemViewModel { ReceiverId = Guid.NewGuid(), ReceiverName = "Other" };
+        var start = new DateTime(2026, 1, 1, 9, 0, 0, DateTimeKind.Utc);
+        ChatMessage At(int minute, string id, Guid sender) => new()
+        {
+            MessageId = id, Sender = sender, Receiver = chat.CurrentUser.Id,
+            Text = id, TimeSent = start.AddMinutes(minute)
+        };
+        var initial = Enumerable.Range(10, 10).Reverse().Select(i => At(i, $"initial-{i}", peer.ReceiverId)).ToList();
+        service.GetChatHistoryAsync(peer.ReceiverId, 0).Returns(initial);
+        service.GetChatHistoryAsync(peer.ReceiverId, 1).Returns(new List<ChatMessage>
+        {
+            At(13, "overlap", peer.ReceiverId), initial[0], At(9, "older", peer.ReceiverId)
+        });
+        chat.Recipients.Add(peer);
+        chat.Recipients.Add(other);
+        chat.SelectedRecipient = peer;
+        Dispatcher.UIThread.RunJobs();
+
+        void Deliver(ChatMessage message)
+        {
+            service.MessageReceived += Raise.Event<Action<ChatMessage>>(message);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Deliver(At(30, "latest", peer.ReceiverId));
+        Deliver(At(25, "other", other.ReceiverId));
+        var scrollRequests = 0;
+        chat.RequestScrollToBottom += () => scrollRequests++;
+        Deliver(At(12, "late", peer.ReceiverId));
+        await chat.LoadMoreMessagesAsync();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("latest", peer.LastMessage);
+        Assert.Equal(new[] { peer, other }, chat.FilteredRecipients);
+        Assert.Same(peer, chat.SelectedRecipient);
+        Assert.Equal("older", chat.Messages[0].Id);
+        Assert.Equal("latest", chat.Messages[^1].Id);
+        Assert.Single(chat.Messages, item => item.Id == initial[0].Id);
+        Assert.Equal(chat.Messages.OrderBy(item => item.TimeSent).ThenBy(item => item.Id, StringComparer.Ordinal), chat.Messages);
+        Assert.Equal(0, scrollRequests);
+
+        chat.StartChatWithUser(Guid.NewGuid(), "New chat", null);
+        Assert.Same(peer, chat.FilteredRecipients[0]);
+        Assert.False(chat.SelectedRecipient!.HasLastMessageTime);
+        Deliver(At(14, "cached-late", peer.ReceiverId));
+        chat.SelectedRecipient = peer;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(chat.Messages.OrderBy(item => item.TimeSent).ThenBy(item => item.Id, StringComparer.Ordinal), chat.Messages);
+        Assert.Contains(chat.Messages, item => item.Id == "cached-late");
+        chat.UnregisterEvents();
+        await vm.DisposeAsync();
+    }
+
+    [AvaloniaFact]
     public async Task Receipt_OnlyMarksMatchingOutgoingMessagesThroughTheServerTimestamp()
     {
         var (vm, service, _, _) = Create(); var peer = Guid.NewGuid(); var now = DateTime.UtcNow;

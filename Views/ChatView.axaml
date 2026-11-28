@@ -9,8 +9,6 @@
     <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource ForgePrimaryGradientSubtle}" /></Style>
     <Style Selector="ListBox.message-stream"><Setter Property="Padding" Value="28,20" /></Style>
     <Style Selector="ListBox.message-stream ListBoxItem:selected /template/ ContentPresenter, ListBox.message-stream ListBoxItem:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style>
-    <Style Selector="Border.recipient-row Button.recipient-more"><Setter Property="Opacity" Value="0" /></Style>
-    <Style Selector="Border.recipient-row:pointerover Button.recipient-more, Button.recipient-more:focus"><Setter Property="Opacity" Value="1" /></Style>
     <Style Selector="TextBox.composer"><Setter Property="BorderThickness" Value="0" /><Setter Property="Background" Value="Transparent" /><Setter Property="Padding" Value="8,10" /></Style>
     <Style Selector="TabControl.details-tabs TabItem"><Setter Property="FontSize" Value="12" /><Setter Property="Padding" Value="9,8" /><Setter Property="MinHeight" Value="36" /></Style>
   </UserControl.Styles>
@@ -19,7 +17,7 @@
       <Border Background="{DynamicResource ForgeSurface}" BorderBrush="{DynamicResource ForgeBorder}" BorderThickness="0,0,1,0">
         <Grid RowDefinitions="Auto,Auto,*,Auto">
           <Grid ColumnDefinitions="*,Auto" Margin="22,22,16,14">
-            <StackPanel Spacing="4"><TextBlock Text="{loc:Translate loc_ef5b4049bb36}" FontSize="24" FontWeight="SemiBold" /><TextBlock Classes="caption" Text="{Binding FilteredRecipients.Count, StringFormat='{}{0} conversations'}" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="{loc:Translate loc_ef5b4049bb36}" Classes="forge-heading" /><TextBlock Classes="caption" Text="{Binding FilteredRecipients.Count, StringFormat='{}{0} conversations'}" /></StackPanel>
             <Button x:Name="FindPeopleButton" Grid.Column="1" Classes="quiet square" VerticalAlignment="Center" ToolTip.Tip="{loc:Translate loc_396c946f0c79}" AutomationProperties.Name="{loc:Translate loc_396c946f0c79}">
               <PathIcon Data="{StaticResource Glyph.Plus}" Width="18" Height="18" />
               <Button.Flyout><Flyout Placement="BottomEdgeAlignedLeft"><StackPanel Width="320" Spacing="12">
@@ -35,20 +33,34 @@
             </Button>
           </Grid>
           <TextBox Grid.Row="1" Text="{Binding SearchText}" PlaceholderText="Search conversations" Margin="16,0,16,14" AutomationProperties.Name="{loc:Translate loc_8abdf3b226e7}" />
-          <ListBox Grid.Row="2" ItemsSource="{Binding FilteredRecipients}" SelectedItem="{Binding SelectedRecipient}" Margin="10,0" Padding="0,0,0,12">
+          <ListBox x:Name="ConversationList" Grid.Row="2" ItemsSource="{Binding FilteredRecipients}" SelectedItem="{Binding SelectedRecipient}" Margin="10,0" Padding="0,0,0,12">
             <ListBox.ItemTemplate><DataTemplate x:DataType="vm:RecipientItemViewModel">
-              <Border Classes="recipient-row" Padding="12,14" ContextRequested="Recipient_ContextRequested">
-                <Grid ColumnDefinitions="Auto,*,Auto">
-                  <Panel Width="42" Height="42"><Border CornerRadius="21" Background="{DynamicResource ForgePrimaryGradientSubtle}"><TextBlock Text="{Binding Initials}" FontSize="14" Foreground="{DynamicResource ForgePrimary}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border><Border CornerRadius="21" ClipToBounds="True" IsVisible="{Binding Avatar, Converter={StaticResource NullToBoolConverter}}"><Image Source="{Binding Avatar}" Stretch="UniformToFill" /></Border><Border Background="{DynamicResource ForgeSurface}" CornerRadius="9" Padding="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsVisible="{Binding !IsGroup}"><views:PresenceIndicator HasMobileConnection="{Binding HasMobileConnection}" Status="{Binding Status}" Width="13" Height="13"/></Border></Panel>
-                  <StackPanel Grid.Column="1" Margin="12,2,6,0" Spacing="5"><TextBlock Text="{Binding ReceiverName}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" /><Grid ColumnDefinitions="*,Auto" ColumnSpacing="5"><TextBlock Text="{Binding PreviewText}" FontSize="12" Foreground="{DynamicResource ForgeTextMuted}" TextTrimming="CharacterEllipsis" /><StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3" IsVisible="{Binding HasPreviewAttachments}"><PathIcon Data="{StaticResource Glyph.Attach}" Width="12" Height="12" Foreground="{DynamicResource ForgeTextMuted}" /><TextBlock Text="{Binding AttachmentsCount}" FontSize="12" Foreground="{DynamicResource ForgeTextMuted}" /></StackPanel></Grid></StackPanel>
-                  <StackPanel Grid.Column="2" Spacing="6" HorizontalAlignment="Right"><TextBlock Classes="caption"  ><TextBlock.Text><MultiBinding Converter="{StaticResource DateTimeFormatConverter}"><Binding Path="LastSent"/><Binding Source="{x:Static vm:ClockDisplaySettings.Shared}" Path="TwelveHour" x:DataType="vm:ClockDisplaySettings"/></MultiBinding></TextBlock.Text></TextBlock><Button Classes="quiet recipient-more" Width="24" Height="22" Padding="4" Click="RecipientMenu_Click" AutomationProperties.Name="{loc:Translate loc_ef3683c4bbe2}"><PathIcon Data="{StaticResource Glyph.More}" Width="15" Height="15" /></Button><Ellipse Width="6" Height="6" Fill="{DynamicResource ForgePrimary}" IsVisible="{Binding !IsSeen}" /></StackPanel>
+              <Border Classes="recipient-row" Padding="10,8" ContextRequested="Recipient_ContextRequested">
+                <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="9">
+                  <Panel Grid.RowSpan="2" Width="38" Height="38" VerticalAlignment="Center"><Border CornerRadius="19" Background="{DynamicResource ForgePrimaryGradientSubtle}"><TextBlock Text="{Binding Initials}" FontSize="14" Foreground="{DynamicResource ForgePrimary}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border><Border CornerRadius="19" ClipToBounds="True" IsVisible="{Binding Avatar, Converter={StaticResource NullToBoolConverter}}"><Image Source="{Binding Avatar}" Stretch="UniformToFill" /></Border><Border Background="{DynamicResource ForgeSurface}" CornerRadius="9" Padding="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsVisible="{Binding !IsGroup}"><views:PresenceIndicator HasMobileConnection="{Binding HasMobileConnection}" Status="{Binding Status}" Width="13" Height="13"/></Border></Panel>
+                  <TextBlock Grid.Column="1" Text="{Binding ReceiverName}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Classes="caption" IsVisible="{Binding HasLastMessageTime}" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <TextBlock.Text><MultiBinding Converter="{StaticResource DateTimeFormatConverter}"><Binding Path="LastSent"/><Binding Source="{x:Static vm:ClockDisplaySettings.Shared}" Path="TwelveHour" x:DataType="vm:ClockDisplaySettings"/></MultiBinding></TextBlock.Text>
+                  </TextBlock>
+                  <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding PreviewText}" FontSize="12" Foreground="{DynamicResource ForgeTextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3" IsVisible="{Binding HasPreviewAttachments}">
+                      <PathIcon Data="{StaticResource Glyph.Attach}" Width="12" Height="12" Foreground="{DynamicResource ForgeTextSecondary}" />
+                      <TextBlock Text="{Binding AttachmentsCount}" Classes="caption" />
+                    </StackPanel>
+                    <Ellipse Grid.Column="2" Width="6" Height="6" Fill="{DynamicResource ForgePrimary}" IsVisible="{Binding !IsSeen}" VerticalAlignment="Center" />
+                  </Grid>
+                  <Button Grid.Row="1" Grid.Column="2" Classes="quiet recipient-more" Width="32" MinHeight="28" Padding="4" HorizontalAlignment="Right"
+                          Click="RecipientMenu_Click" AutomationProperties.Name="{loc:Translate loc_ef3683c4bbe2}" ToolTip.Tip="{loc:Translate loc_ef3683c4bbe2}">
+                    <PathIcon Data="{StaticResource Glyph.More}" Width="15" Height="15" />
+                  </Button>
                 </Grid>
               </Border>
             </DataTemplate></ListBox.ItemTemplate>
           </ListBox>
           <Border Grid.Row="3" BorderBrush="{DynamicResource ForgeBorder}" BorderThickness="0,1,0,0" Padding="16,14">
             <Grid ColumnDefinitions="Auto,*,Auto"><Border Width="36" Height="36" CornerRadius="18" ClipToBounds="True" Background="{DynamicResource ForgePrimaryGradientSubtle}"><Panel><TextBlock Text="{Binding CurrentUser.Initials}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource ForgePrimary}"/><Image Source="{Binding MyAvatar}" Stretch="UniformToFill" AutomationProperties.Name="{loc:Translate loc_3ac552449a69}"/></Panel></Border><StackPanel Grid.Column="1" Margin="10,0" VerticalAlignment="Center" Spacing="3"><TextBlock Text="{Binding CurrentUser.DisplayName}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" /><StackPanel Orientation="Horizontal" Spacing="6"><views:PresenceIndicator Status="{Binding CurrentUserStatus}" Width="12" Height="12"/><TextBlock Classes="caption" FontSize="12" Text="{Binding CurrentStatusLabel}" /></StackPanel></StackPanel>
-              <Button Grid.Column="2" Classes="quiet square" Click="AccountMenu_Click" AutomationProperties.Name="{loc:Translate loc_7fb5995bca43}"><PathIcon Data="{StaticResource Glyph.More}" Width="18" Height="18" /></Button>
+              <Button Grid.Column="2" Classes="quiet square chat-account-menu" Click="AccountMenu_Click" AutomationProperties.Name="{loc:Translate loc_7fb5995bca43}"><PathIcon Data="{StaticResource Glyph.More}" Width="18" Height="18" /></Button>
             </Grid>
           </Border>
         </Grid>

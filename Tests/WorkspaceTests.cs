@@ -138,6 +138,14 @@ public sealed class WorkspaceTests
         owner.Show(); Dispatcher.UIThread.RunJobs();
         var buttons = view.GetVisualDescendants().OfType<Button>().Where(x => x.Tag is DateTime).ToArray();
         Assert.Equal(42, buttons.Length);
+        var hours = view.GetVisualDescendants().OfType<Button>().Where(x => x.Classes.Contains("calendar-hour")).ToArray();
+        Assert.Equal(24, hours.Length);
+        Assert.All(hours, hour =>
+        {
+            Assert.False(DesktopIconography.GetEnabled(hour));
+            var label = Assert.Single(hour.GetVisualDescendants().OfType<TextBlock>());
+            Assert.True(label.Bounds.Width + hour.Padding.Left + hour.Padding.Right <= hour.Bounds.Width);
+        });
         Assert.Equal(DayOfWeek.Sunday, ((DateTime)buttons[0].Tag!).DayOfWeek);
         foreach (var date in new[] { day, day.AddDays(1) })
         {
@@ -352,7 +360,7 @@ public sealed class WorkspaceTests
         for (var index = 0; index < tabs.ItemCount; index++)
         {
             tabs.SelectedIndex = index; Dispatcher.UIThread.RunJobs();
-            var expected = new[] { "Maya Hassan", "Join meeting", "Calendar", "Announcements", "Media & preferences", "Notifications", "Call Logs" }[index];
+            var expected = new[] { "Maya Hassan", "Join meeting", "Calendar", "Announcements", "Media settings", "Notifications", "Call Logs" }[index];
             Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == expected && text.IsVisible);
             using var frame = window.CaptureRenderedFrame(); Assert.NotNull(frame);
             var output = Environment.GetEnvironmentVariable("FIREUSER_TEST_ARTIFACTS");
@@ -360,7 +368,7 @@ public sealed class WorkspaceTests
         }
         tabs.SelectedIndex = 0;
         view.GetVisualDescendants().OfType<Button>().First(x => x.Tag?.ToString() == "0").Focus(Avalonia.Input.NavigationMethod.Tab); Dispatcher.UIThread.RunJobs();
-        Assert.Equal(70, view.FindControl<Border>("NavigationRail")!.Bounds.Width);
+        Assert.Equal(210, view.FindControl<Border>("NavigationRail")!.Bounds.Width);
         using (var expanded = window.CaptureRenderedFrame())
         {
             var output = Environment.GetEnvironmentVariable("FIREUSER_TEST_ARTIFACTS");

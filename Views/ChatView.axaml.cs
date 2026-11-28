@@ -75,7 +75,10 @@ public partial class ChatView : UserControl
     }
     private void AccountMenu_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (model == null || sender is not Control target) return;
+        if (model != null && sender is Control target) OpenAccountMenu(target, model);
+    }
+    internal static void OpenAccountMenu(Control target, ChatViewModel model)
+    {
         var menu = new ContextMenu();
         menu.Items.Add(new MenuItem { [!MenuItem.HeaderProperty] = UserIdentityDesktop.Localization.LocalizedStrings.Bind("My profile"), Command = model.OpenMyProfileCommand });
         if(model.Workspace is {} workspace)
@@ -111,7 +114,24 @@ public partial class ChatView : UserControl
             appearanceMenu.Items.Add(new MenuItem { Header=appearance,StaysOpenOnClick=true });menu.Items.Add(appearanceMenu);
         }
         var status = new MenuItem { [!MenuItem.HeaderProperty] = UserIdentityDesktop.Localization.LocalizedStrings.Bind("Availability") };
-        foreach (var option in model.StatusOptions) status.Items.Add(new MenuItem { Header = option.Label, Icon=new PresenceIndicator {Status=option.Status,Width=18,Height=18}, Command = model.SetStatusCommand, CommandParameter = option.Status });
+        foreach (var option in model.StatusOptions)
+        {
+            var choice = new MenuItem
+            {
+                [!MenuItem.HeaderProperty] = UserIdentityDesktop.Localization.LocalizedStrings.Bind(option.Label),
+                Icon = new PresenceIndicator { Status = option.Status, Width = 18, Height = 18 },
+                ToggleType = MenuItemToggleType.Radio,
+                Command = model.SetStatusCommand,
+                CommandParameter = option.Status
+            };
+            choice.Bind(MenuItem.IsCheckedProperty, new Avalonia.Data.Binding(nameof(ChatViewModel.CurrentUserStatus))
+            {
+                Source = model,
+                Mode = Avalonia.Data.BindingMode.OneWay,
+                Converter = new Avalonia.Data.Converters.FuncValueConverter<UserStatus, bool>(current => current == option.Status)
+            });
+            status.Items.Add(choice);
+        }
         menu.Items.Add(status); menu.Items.Add(new Separator());
         menu.Items.Add(new MenuItem { [!MenuItem.HeaderProperty] = UserIdentityDesktop.Localization.LocalizedStrings.Bind("Sign out"), Command = model.LogoutCommand }); MessageMenus.Open(target, menu, false);
     }
