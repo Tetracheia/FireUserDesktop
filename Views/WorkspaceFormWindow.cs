@@ -14,6 +14,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using UserIdentityDesktop.Converters;
+using UserIdentityDesktop.Localization;
 using UserIdentityDesktop.ViewModels;
 
 namespace UserIdentityDesktop.Views;
@@ -27,7 +28,9 @@ internal sealed class WorkspaceFormWindow : Window
     public WorkspaceFormWindow(Control editor, WorkspaceViewModel model, WorkspaceFormKind kind)
     {
         Editor = editor; Kind = kind; DataContext = model;
-        Title = kind switch { WorkspaceFormKind.Calendar => "New schedule", WorkspaceFormKind.Vacation => "Plan your time off", _ => "New announcement" };
+        var titleKey = kind switch { WorkspaceFormKind.Calendar => "New schedule", WorkspaceFormKind.Vacation => "Plan your time off", _ => "New announcement" };
+        this.Bind(TitleProperty, LocalizedStrings.Bind(titleKey));
+        this.Bind(FlowDirectionProperty, new Binding(nameof(LocalizedStrings.Direction)) { Source = LocalizedStrings.Shared });
         ComposeAppearance.Apply(this);
         Width = 1100; Height = 840; MinWidth = 440; MinHeight = 440;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -46,16 +49,19 @@ internal sealed class WorkspaceFormWindow : Window
         var statusContent = new StackPanel { Spacing = 8 };statusContent.Children.Add(feedbackText);statusContent.Children.Add(goToField);
         var feedback = new Border { Name = "FormStatus", Focusable = true, Margin = new Thickness(24,0,24,12), Padding = new Thickness(12), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Child = new ScrollViewer { MaxHeight = 80, Content = statusContent } };
         feedback.Bind(Border.BackgroundProperty,this.GetResourceObservable("ForgeBgSecondary"));feedback.Bind(Border.BorderBrushProperty,this.GetResourceObservable("ForgePrimary"));
-        feedback.Bind(IsVisibleProperty,new Binding(nameof(model.Feedback)) { Converter = NullToBoolConverter.Instance });AutomationProperties.SetName(feedback,"Form status");
+        feedback.Bind(IsVisibleProperty,new Binding(nameof(model.Feedback)) { Converter = NullToBoolConverter.Instance });feedback.Bind(AutomationProperties.NameProperty, LocalizedStrings.Bind("Form status"));
         var progress = new ProgressBar { IsIndeterminate = true, Height = 3 }; progress.Bind(IsVisibleProperty,new Binding(nameof(model.IsLoading)));
         var footerButtons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
         footerButtons.Bind(IsEnabledProperty, new Binding(nameof(model.IsLoading)) { Converter = BoolInverterConverter.Instance });
         var cancel = new Button { [!Button.ContentProperty] = UserIdentityDesktop.Localization.LocalizedStrings.Bind("Cancel"), MinHeight = 40 }; cancel.Classes.Add("quiet"); cancel.Click += (_, _) => _ = CloseAnimatedAsync(); footerButtons.Children.Add(cancel);
         if (kind == WorkspaceFormKind.Calendar) footerButtons.Children.Add(new Button { [!Button.ContentProperty] = UserIdentityDesktop.Localization.LocalizedStrings.Bind("Review availability"), MinHeight = 40, Command = model.ReviewEventCommand });
-        var submit = new Button { Name = "FormSubmit", MinHeight = 40, Content = kind switch { WorkspaceFormKind.Calendar => "Save schedule", WorkspaceFormKind.Vacation => "Review request", _ => "Publish announcement" }, Command = kind switch { WorkspaceFormKind.Calendar => model.SaveEventCommand, WorkspaceFormKind.Vacation => model.ReviewVacationRequestCommand, _ => model.PublishCommand } };
+        var submit = new Button { Name = "FormSubmit", MinHeight = 40, Command = kind switch { WorkspaceFormKind.Calendar => model.SaveEventCommand, WorkspaceFormKind.Vacation => model.ReviewVacationRequestCommand, _ => model.PublishCommand } };
         submit.Classes.Add("fire-btn");
         if (kind == WorkspaceFormKind.Calendar) submit.Bind(IsEnabledProperty,new Binding(nameof(model.CanSaveCalendarForm)));
-        if (kind == WorkspaceFormKind.Announcement) submit.Bind(ContentControl.ContentProperty,new Binding(nameof(model.AnnouncementSubmitLabel)));
+        if (kind == WorkspaceFormKind.Announcement)
+            submit.Bind(ContentControl.ContentProperty, new Binding(nameof(model.AnnouncementSubmitLabel)) { Converter = SystemTextConverter.Shared });
+        else
+            submit.Bind(ContentControl.ContentProperty, LocalizedStrings.Bind(kind == WorkspaceFormKind.Calendar ? "Save schedule" : "Review request"));
         footerButtons.Children.Add(submit);
         var hint = new TextBlock { TextWrapping = TextWrapping.Wrap }; hint.Classes.Add("form-help");
         hint.Bind(TextBlock.TextProperty,new Binding(kind switch { WorkspaceFormKind.Calendar => nameof(model.CalendarReviewHint), WorkspaceFormKind.Vacation => nameof(model.VacationReviewHint), _ => nameof(model.AnnouncementPublishSummary) }));
@@ -67,7 +73,7 @@ internal sealed class WorkspaceFormWindow : Window
         {
             Name = "ComposeHeading",
             Classes = { "compose-heading" },
-            [!TextBlock.TextProperty] = UserIdentityDesktop.Localization.LocalizedStrings.Bind(Title)
+            [!TextBlock.TextProperty] = LocalizedStrings.Bind(titleKey)
         };
         var icon = new PathIcon { Width = 22, Height = 22 };
         var glyph = kind switch

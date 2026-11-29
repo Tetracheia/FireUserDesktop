@@ -2,7 +2,11 @@
   "locale": "en",
   "messages": {
     "Pin sidebar": "Pin sidebar",
+    "Remote files copied. Paste them to start the transfer.": "Remote files copied. Paste them to start the transfer.",
     "Unpin sidebar": "Unpin sidebar",
+    "{0} missed calls": "{0} missed calls",
+    "Org": "Org",
+    "Apps": "Apps",
     "(optional)": "(optional)",
     "+ Create schedule": "+ Create schedule",
     "+{0} days": "+{0} days",

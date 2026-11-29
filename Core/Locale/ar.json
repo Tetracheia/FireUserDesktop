@@ -2,7 +2,11 @@
   "locale": "ar",
   "messages": {
     "Pin sidebar": "تثبيت الشريط الجانبي",
+    "Remote files copied. Paste them to start the transfer.": "تم نسخ الملفات البعيدة. الصقها لبدء النقل.",
     "Unpin sidebar": "إلغاء تثبيت الشريط الجانبي",
+    "{0} missed calls": "{0} مكالمات فائتة",
+    "Org": "المؤسسة",
+    "Apps": "التطبيقات",
     "(optional)": "(اختياري)",
     "+ Create schedule": "+ إنشاء جدول",
     "+{0} days": "+{0} أيام",

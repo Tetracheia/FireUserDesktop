@@ -17,17 +17,20 @@ namespace UserIdentityDesktop.Tests;
 public sealed class CallStageInteractionTests
 {
     [AvaloniaFact]
-    public async Task FullscreenFooter_RemainsOutsideSharedVideoAndUsesRemoteIcon()
+    public async Task FullscreenFooter_OverlaysFullHeightVideoOnlyAtBottomEdge()
     {
         var (vm,_)=Create();var screen=new VideoTileViewModel("one · screen · track"){Frame=new("one · screen · track",16,9,new byte[16*9*4])};vm.Videos.Add(screen);vm.FocusedVideo=screen;
         var window=new CallWindow{DataContext=vm,Width=1200,Height=800};window.Show();Dispatcher.UIThread.RunJobs();
         window.FindControl<Button>("FullscreenButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Dispatcher.UIThread.RunJobs();
         var footer=window.FindControl<Border>("FullscreenControls")!;var video=window.FindControl<ContentControl>("FocusedStage")!.GetVisualDescendants().OfType<NativeVideoView>().Single();
-        Assert.True(footer.IsVisible);Assert.True(footer.Bounds.Height>=76);
-        Assert.True(video.TranslatePoint(new Point(0,video.Bounds.Height),window)!.Value.Y<=footer.TranslatePoint(default,window)!.Value.Y);
+        Assert.False(footer.IsVisible);
+        var stageHeight = video.Bounds.Height;
+        Assert.Equal(window.ClientSize.Height, stageHeight, 1);
         Assert.Equal("Remote",DesktopIconography.Glyph("Request remote control"));Assert.Equal("Remote",DesktopIconography.Glyph("Share screen"));
-        var point=footer.TranslatePoint(new Point(footer.Bounds.Width/2,footer.Bounds.Height-2),window)!.Value;
-        window.MouseMove(point);Dispatcher.UIThread.RunJobs();Assert.Equal(1,window.FindControl<Border>("FullscreenToolbar")!.Opacity);
+        MoveToBottom(window);
+        Assert.True(footer.IsVisible);
+        Assert.Equal(stageHeight, video.Bounds.Height, 1);
+        Assert.True(video.TranslatePoint(new Point(0,video.Bounds.Height),window)!.Value.Y > footer.TranslatePoint(default,window)!.Value.Y);
         window.RequestedThemeVariant=Avalonia.Styling.ThemeVariant.Light;Dispatcher.UIThread.RunJobs();Save(window,"remote-fullscreen-footer.png");
         window.RequestedThemeVariant=Avalonia.Styling.ThemeVariant.Dark;Dispatcher.UIThread.RunJobs();Save(window,"remote-fullscreen-footer-dark.png");
         window.CloseAfterCall();Dispatcher.UIThread.RunJobs();await vm.DisposeAsync();
@@ -200,17 +203,24 @@ public sealed class CallStageInteractionTests
         window.CloseAfterCall();Dispatcher.UIThread.RunJobs();await vm.DisposeAsync();
     }
     [AvaloniaFact]
-    public async Task ExplicitFullscreenSupportsCameraAndShareWithPersistentKeyboardAccessibleControls()
+    public async Task ExplicitFullscreenSupportsCameraAndShareWithKeyboardAccessibleControls()
     {
         var (vm,media)=Create();var window=new CallWindow{DataContext=vm,Width=1200,Height=800};window.Show();Dispatcher.UIThread.RunJobs();
         vm.FocusVideoCommand.Execute(vm.Videos[0]);window.WindowState=WindowState.FullScreen;Dispatcher.UIThread.RunJobs();Assert.NotEqual(WindowState.FullScreen,window.WindowState);Assert.DoesNotContain("share-fullscreen",window.Classes);
         window.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.F11});Dispatcher.UIThread.RunJobs();Assert.Contains("share-fullscreen",window.Classes);window.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Escape});Dispatcher.UIThread.RunJobs();Assert.DoesNotContain("share-fullscreen",window.Classes);
         var screen=new VideoTileViewModel("one · screen · track"){Name="Alice's screen",Frame=new("one · screen · track",2,2,new byte[16])};vm.Videos.Add(screen);vm.FocusedVideo=screen;Dispatcher.UIThread.RunJobs();
         window.FindControl<Button>("FullscreenButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Dispatcher.UIThread.RunJobs();Assert.Equal(OperatingSystem.IsLinux()?WindowState.Normal:WindowState.FullScreen,window.WindowState);Assert.Contains("share-fullscreen",window.Classes);
-        var controls=window.FindControl<Border>("FullscreenControls")!;var toolbar=window.FindControl<Border>("FullscreenToolbar")!;Assert.Equal(1,toolbar.Opacity);Assert.False(window.FindControl<ScrollViewer>("ParticipantGallery")!.IsVisible);
-        var point=controls.TranslatePoint(new Point(controls.Bounds.Width/2,controls.Bounds.Height-4),window)!.Value;window.MouseMove(point);Dispatcher.UIThread.RunJobs();Assert.Equal(1,toolbar.Opacity);
-        window.MouseMove(new Point(4,4));Dispatcher.UIThread.RunJobs();Assert.Equal(1,toolbar.Opacity);
-        window.FindControl<Button>("ExitFullscreenButton")!.Focus();Dispatcher.UIThread.RunJobs();Assert.Equal(1,toolbar.Opacity);Save(window,"native-share-hover-controls.png");
+        var controls=window.FindControl<Border>("FullscreenControls")!;
+        Assert.False(controls.IsVisible);
+        Assert.False(window.FindControl<ScrollViewer>("ParticipantGallery")!.IsVisible);
+        MoveToBottom(window);
+        Assert.True(controls.IsVisible);
+        window.MouseMove(new Point(4,4));Dispatcher.UIThread.RunJobs();Assert.False(controls.IsVisible);
+        window.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.F6});
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(controls.IsVisible);
+        Assert.True(window.FindControl<Button>("ExitFullscreenButton")!.IsFocused);
+        Save(window,"native-share-hover-controls.png");
         media.RemoteControlChanged+=Raise.Event<Action<RemoteControlStatus>>(new RemoteControlStatus(new[]{new NativePeer("one",true,true,Guid.NewGuid().ToString("N"))},null,null,null));Dispatcher.UIThread.RunJobs();
         Assert.True(vm.CanRequestFocusedControl);window.FindControl<Button>("FullscreenRequestControl")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await media.Received(1).RequestControlAsync("one");
         window.FindControl<Button>("ExitFullscreenButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Dispatcher.UIThread.RunJobs();Assert.NotEqual(WindowState.FullScreen,window.WindowState);Assert.DoesNotContain("share-fullscreen",window.Classes);Assert.True(window.FindControl<ScrollViewer>("ParticipantGallery")!.IsVisible);
@@ -281,6 +291,7 @@ public sealed class CallStageInteractionTests
             var point=view.TranslatePoint(new Point(view.Bounds.Width/2,view.Bounds.Height/2),window)!.Value;
             window.MouseWheel(point,new Vector(.5,-1));
             media.Received().SendRemoteInput(Arg.Is<RemoteInput>(x=>x.Kind==6&&x.DeltaX==.5&&x.DeltaY==-1&&x.PositionIncluded));
+            MoveToBottom(window);
             var button=window.FindControl<Button>("ExitFullscreenButton")!;
             var local=button.TranslatePoint(new Point(button.Bounds.Width/2,button.Bounds.Height/2),window)!.Value;
             window.MouseDown(local,MouseButton.Left);window.MouseUp(local,MouseButton.Left);Dispatcher.UIThread.RunJobs();
@@ -356,6 +367,7 @@ public sealed class CallStageInteractionTests
         {
             window.FindControl<Button>("FullscreenButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Dispatcher.UIThread.RunJobs();
             window.Width=width;window.Height=height;Dispatcher.UIThread.RunJobs();
+            MoveToBottom(window);
             var picker=window.FindControl<ComboBox>("FullscreenSourcePicker")!;
             Assert.Equal(vm.Videos.Count,picker.Items.Count);Assert.True(window.FindControl<Border>("PresentationHeader")!.IsVisible);
             foreach(var source in new[]{first,second,vm.Videos[0]})
@@ -405,6 +417,12 @@ public sealed class CallStageInteractionTests
             media.Received().SendRemoteInput(Arg.Is<RemoteInput>(x=>x.Target==first&&x.Kind==1&&x.Down));Save(window,"fullscreen-control-passive.png");
             media.RemoteControlChanged+=Raise.Event<Action<RemoteControlStatus>>(status with{InputActive=true,InputEpoch=2,Sessions=new[]{new RemoteSession("one",true),new RemoteSession("two",false)}});Dispatcher.UIThread.RunJobs();
             Assert.False(tile.WaitingForControl);Assert.True(video.RemoteInputActive);Save(window,"fullscreen-control-active.png");
+            var controls=window.FindControl<Border>("FullscreenControls")!;
+            window.MouseMove(new Point(window.ClientSize.Width / 2, window.ClientSize.Height - 11 / window.RenderScaling));
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(controls.IsVisible);
+            MoveToBottom(window, 10);
+            Assert.True(controls.IsVisible);
             media.ClearReceivedCalls();
             var chat=window.FindControl<Border>("FullscreenToolbar")!.GetVisualDescendants().OfType<Button>().Single(x=>Equals(x.Content,"Chat"));
             var local=chat.TranslatePoint(new Point(chat.Bounds.Width/2,chat.Bounds.Height/2),window)!.Value;
@@ -474,6 +492,12 @@ public sealed class CallStageInteractionTests
         {var i=(y*width+x)*4;var line=x%80<2||y%60<2;pixels[i]=(byte)(line?red+50:red);pixels[i+1]=(byte)(line?green+50:green);pixels[i+2]=(byte)(line?blue+50:blue);pixels[i+3]=255;}
         return new(identity,width,height,pixels);
     }
+    private static void MoveToBottom(CallWindow window, double pixelsFromBottom = 2)
+    {
+        window.MouseMove(new Point(window.ClientSize.Width / 2, window.ClientSize.Height - pixelsFromBottom / window.RenderScaling));
+        Dispatcher.UIThread.RunJobs();
+    }
+
     private static void Save(Window window,string name)
     {
         if(Environment.GetEnvironmentVariable("FIREUSER_TEST_ARTIFACTS") is not {} path)return;

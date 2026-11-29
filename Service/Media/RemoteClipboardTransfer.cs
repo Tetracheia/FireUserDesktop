@@ -28,10 +28,21 @@ internal sealed class RemoteClipboardTransfer : IDisposable
     private string? sendingId;
     private bool peerCancelled;
     private readonly CancellationTokenSource stop;
+    private readonly CancellationToken grantToken;
     private readonly Channel<RemoteClipboardMessage> incoming = Channel.CreateBounded<RemoteClipboardMessage>(8);
     private readonly object ackLock = new();
     private readonly object operationLock = new();
-    private TaskCompletionSource? pulled;
+    private TaskCompletionSource<int>? pulled;
+    private const int MaxDeferredItems = 4096;
+    private (string Id, RemoteClipboardContent Content)? preparedSelection;
+    private sealed class DeferredFiles(string id, int count)
+    {
+        internal readonly string Id = id;
+        internal readonly int Count = count;
+        internal readonly TaskCompletionSource<RemoteClipboardContent> Content = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal int Requested;
+    }
+    private DeferredFiles? deferred;
     private string? pullId;
     private readonly Dictionary<(string,long),TaskCompletionSource> acknowledgements=new();
     private readonly SemaphoreSlim sendGate=new(1,1);
@@ -53,21 +64,56 @@ internal sealed class RemoteClipboardTransfer : IDisposable
         this.clipboard=clipboard;this.send=send;this.authorized=authorized;this.shortcut=shortcut;this.status=status;
         this.host=host;this.transfers=transfers;
         stop=CancellationTokenSource.CreateLinkedTokenSource(lifetime);
+        grantToken = stop.Token;
         if(OperatingSystem.IsWindows())Directory.CreateDirectory(root);else Directory.CreateDirectory(root,UnixFileMode.UserRead|UnixFileMode.UserWrite|UnixFileMode.UserExecute);
         Reader=Task.Run(ReadAsync);
     }
-    private void Check() { stop.Token.ThrowIfCancellationRequested(); if(!authorized())throw new OperationCanceledException("Remote control permission ended."); }
+    private void Check() { grantToken.ThrowIfCancellationRequested(); if(!authorized())throw new OperationCanceledException("Remote control permission ended."); }
     private static string Fingerprint(RemoteClipboardContent content) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content.Paths.Count>0?string.Join('\n',content.Paths):"text:"+content.Text)));
     internal void Copy() => StartOperation(async () =>
     {
+        lock (operationLock)
+        {
+            if (deferred is { Requested: 1 } active && !active.Content.Task.IsCompleted)
+                throw new IOException("A clipboard download is already running.");
+            deferred = null;
+            pullId = Guid.NewGuid().ToString("N");
+            pulled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
         status("Copying the remote selection…");
-        pullId=Guid.NewGuid().ToString("N");pulled=new(TaskCreationOptions.RunContinuationsAsynchronously);
-        await Send(new("request",pullId));
-        await pulled.Task.WaitAsync(TimeSpan.FromMinutes(5),stop.Token);
+        await Send(new("request", pullId, Kind: clipboard.SupportsDeferredFiles ? "deferred-files" : null));
+        if (await pulled.Task.WaitAsync(TimeSpan.FromMinutes(5), stop.Token) > 0 && deferred is { } files)
+        {
+            await clipboard.WriteDeferredFilesAsync(files.Count, () => FetchFiles(files), stop.Token);
+            status("Remote files copied. Paste them to start the transfer.");
+        }
     });
+
+    private async Task<RemoteClipboardContent> FetchFiles(DeferredFiles files)
+    {
+        bool request;
+        lock (operationLock)
+        {
+            Check();
+            if (!ReferenceEquals(deferred, files)) throw new OperationCanceledException();
+            request = Interlocked.Exchange(ref files.Requested, 1) == 0;
+        }
+        if (request)
+        {
+            try { await Send(new("fetch", files.Id)).ConfigureAwait(false); }
+            catch (Exception error) { files.Content.TrySetException(error); }
+        }
+        try { return await files.Content.Task.WaitAsync(TimeSpan.FromMinutes(5), grantToken).ConfigureAwait(false); }
+        catch (TimeoutException) { Dispose(); throw; }
+    }
     internal void Paste() => StartOperation(async () =>
     {
         var content=await clipboard.ReadAsync(stop.Token);Check();
+        if (content.IsDeferredRemoteFiles && deferred != null)
+        {
+            await Send(new("paste", Guid.NewGuid().ToString("N")));
+            return;
+        }
         if(content.Paths.Count==0&&content.Text==null){status("Copy text, files or folders before pasting.");return;}
         if(lastApplied==Fingerprint(content)) await Send(new("paste",Guid.NewGuid().ToString("N")));
         else await SendContent(content,Guid.NewGuid().ToString("N"),true);
@@ -192,9 +238,42 @@ internal sealed class RemoteClipboardTransfer : IDisposable
                     if(!host)throw new IOException("Only the shared desktop accepts copy requests.");
                     StartOperation(async()=>
                     {
-                        try{var content=await clipboard.ReadAfterCopyAsync(()=>shortcut(false),stop.Token);Check();await SendContent(content,message.Id,false);}
-                        catch{try{await Send(new("cancel",message.Id));}catch{}throw;}
+                        try
+                        {
+                            preparedSelection = null;
+                            var content = await clipboard.ReadAfterCopyAsync(() => shortcut(false), stop.Token);
+                            Check();
+                            if (message.Kind == "deferred-files" && content.Paths.Count > 0)
+                            {
+                                if (content.Paths.Count > MaxDeferredItems) throw new IOException("Too many clipboard items.");
+                                preparedSelection = (message.Id, content);
+                                await Send(new("prepared", message.Id, Items: content.Paths.Count));
+                            }
+                            else await SendContent(content, message.Id, false);
+                        }
+                        catch { await NotifyCancellation(message.Id); throw; }
                     });
+                }
+                else if (message.Operation == "prepared")
+                {
+                    if (host || !clipboard.SupportsDeferredFiles || message.Id != pullId || deferred != null ||
+                        message.Items < 1 || message.Items > MaxDeferredItems) throw new IOException("Invalid deferred clipboard offer.");
+                    deferred = new DeferredFiles(message.Id, message.Items);
+                    pulled?.TrySetResult(message.Items);
+                }
+                else if (message.Operation == "fetch")
+                {
+                    if (!host) throw new IOException("Only the shared desktop accepts file requests.");
+                    if (preparedSelection is not { } selection || selection.Id != message.Id)
+                    {
+                        await NotifyCancellation(message.Id);
+                        continue;
+                    }
+                    Task preparation;
+                    lock (operationLock) preparation = operation;
+                    await preparation;
+                    preparedSelection = null;
+                    StartOperation(() => SendContent(selection.Content, message.Id, false));
                 }
                 else if(message.Operation=="cancel")
                 {
@@ -208,6 +287,9 @@ internal sealed class RemoteClipboardTransfer : IDisposable
                 else if(message.Operation=="begin")
                 {
                     if(receiving!=null||(!host&&(message.Id!=pullId||message.Paste))||message.Length<0||message.Items<1||message.Kind is not ("text" or "files")||message.Hash?.Length!=64)throw new IOException("Invalid clipboard offer.");
+                    if (deferred is { } files && message.Id == files.Id &&
+                        (Volatile.Read(ref files.Requested) == 0 || message.Kind != "files" || message.Items != files.Count))
+                        throw new IOException("Unexpected deferred file data.");
                     offer=message;received=0;receiving=new FileStream(Path.Combine(root,message.Id+".receive"),FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,65536,true);
                     download=message.Kind=="files"?transfers?.Start(TransferDirection.Download,message.Items,message.Length,TransferPurpose.RemoteFile):null;
                     download?.SetPhase("Downloading remote files…");
@@ -243,13 +325,23 @@ internal sealed class RemoteClipboardTransfer : IDisposable
                         }
                         content=new(null,Directory.GetFileSystemEntries(directory));
                     }
-                    Check();await clipboard.WriteAsync(content,stop.Token);Check();lastApplied=Fingerprint(content);
+                    Check();
+                    var deferredFiles = deferred?.Id == message.Id ? deferred : null;
+                    if (deferredFiles != null && content.Paths.Count != deferredFiles.Count)
+                        throw new IOException("Unexpected clipboard item count.");
+                    if (deferredFiles == null)
+                    {
+                        await clipboard.WriteAsync(content, stop.Token);
+                        Check();
+                        lastApplied = Fingerprint(content);
+                    }
                     download?.SetPhase("Pasting downloaded files…");
                     if(offer.Paste)await shortcut(true);
                     await receiving.DisposeAsync();receiving=null;
                     await Send(new("ack",message.Id,Offset:received+1));
                     download?.Complete(true);downloadCancellation.Dispose();download?.Dispose();download=null;offer=null;
-                    if(message.Id==pullId)pulled?.TrySetResult();status("Clipboard ready.");
+                    deferredFiles?.Content.TrySetResult(content);
+                    if(message.Id==pullId)pulled?.TrySetResult(0);status("Clipboard ready.");
                 }
             }
         }
@@ -281,7 +373,7 @@ internal sealed class RemoteClipboardTransfer : IDisposable
     public void Dispose()
     {
         if(Interlocked.Exchange(ref disposed,1)!=0)return;
-        lock(operationLock){stop.Cancel();incoming.Writer.TryComplete();pulled?.TrySetCanceled();}
+        lock(operationLock){stop.Cancel();incoming.Writer.TryComplete();pulled?.TrySetCanceled();deferred?.Content.TrySetCanceled();}
         Completion=Task.Run(Cleanup);
     }
     private async Task Cleanup()

@@ -30,29 +30,16 @@
     <Style Selector="Window.focus-mode ScrollViewer#ParticipantGallery"><Setter Property="Grid.Column" Value="1" /><Setter Property="Width" Value="240" /></Style>
     <Style Selector="Window.focus-mode Border.participant-card"><Setter Property="Height" Value="160" /></Style>
     <Style Selector="Window.share-fullscreen.focus-mode ScrollViewer#ParticipantGallery"><Setter Property="IsVisible" Value="False" /></Style>
-    <Style Selector="Border#PresentationHeader"><Setter Property="IsVisible" Value="False" /></Style>
-    <Style Selector="Window.share-fullscreen Border#PresentationHeader"><Setter Property="IsVisible" Value="True" /></Style>
     <Style Selector="Window.share-fullscreen Border.participant-card"><Setter Property="Height" Value="240" /></Style>
-    <Style Selector="Window.share-fullscreen Border#CallBodyBackground"><Setter Property="CornerRadius" Value="0" /></Style>
+    <Style Selector="Window.share-fullscreen Border#CallBodyBackground"><Setter Property="CornerRadius" Value="0" /><Setter Property="Background" Value="Black" /></Style>
     <Style Selector="Window.share-fullscreen Button.call-control"><Setter Property="MinHeight" Value="40" /></Style>
+    <Style Selector="Window.share-fullscreen TextBlock#FocusedSourceCaption"><Setter Property="IsVisible" Value="False" /></Style>
     <Style Selector="Border#FullscreenControls"><Setter Property="IsVisible" Value="False" /></Style>
-    <Style Selector="Window.share-fullscreen Border#FullscreenControls"><Setter Property="IsVisible" Value="True" /></Style>
+    <Style Selector="Window.share-fullscreen.show-presentation-controls Border#FullscreenControls"><Setter Property="IsVisible" Value="True" /></Style>
     <Style Selector="Button#ExitFullscreenButton"><Setter Property="IsVisible" Value="False" /></Style>
     <Style Selector="Window.share-fullscreen Button#ExitFullscreenButton"><Setter Property="IsVisible" Value="True" /></Style>
   </Window.Styles>
-  <Grid RowDefinitions="Auto,*,Auto,Auto">
-    <Border x:Name="PresentationHeader" Background="{DynamicResource ForgeSurfaceSolid}" BorderBrush="{DynamicResource ForgeBorder}" BorderThickness="0,0,0,1" Padding="16,10">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-        <Border Width="4" CornerRadius="2" Background="{DynamicResource ForgePrimaryGradient}" />
-        <StackPanel Grid.Column="1" Spacing="2"><TextBlock Text="{Binding CallTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding ParticipantSummary}" Foreground="{DynamicResource ForgeTextSecondary}" FontSize="12"/></StackPanel>
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <ComboBox x:Name="FullscreenSourcePicker" ItemsSource="{Binding Videos}" SelectedItem="{Binding FocusedVideo, Mode=TwoWay}" MaxWidth="240" MinWidth="160" AutomationProperties.Name="{loc:Translate loc_fed2378c7264}" PlaceholderText="Choose a source">
-            <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:VideoTileViewModel"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
-          </ComboBox>
-          <Button Content="{loc:Translate loc_352cfc749e55}" Classes="call-control" Command="{Binding ClearVideoFocusCommand}" AutomationProperties.Name="{loc:Translate loc_b3891695716e}"/>
-        </StackPanel>
-      </Grid>
-    </Border>
+  <Grid RowDefinitions="Auto,*,Auto,Auto" Background="Transparent">
     <Border x:Name="CallHeader" Background="{DynamicResource ForgeSurfaceSolid}" BorderBrush="{DynamicResource ForgeBorder}" BorderThickness="0,0,0,1" Padding="24,14">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <Border Width="40" Height="40" CornerRadius="12" Background="{DynamicResource ForgePrimaryGradient}" VerticalAlignment="Center"><PathIcon Data="{StaticResource Glyph.Phone}" Width="18" Height="18" Foreground="White" /></Border>
@@ -100,7 +87,7 @@
             <ContentControl.ContentTemplate><DataTemplate x:DataType="vm:VideoTileViewModel">
               <Border x:Name="CallBodyBackground" Classes.speaking="{Binding IsSpeaking}" Classes.waiting-control="{Binding WaitingForControl}" Background="{DynamicResource ForgeBgSecondary}" CornerRadius="14"><Grid RowDefinitions="*,Auto"><Border Width="112" Height="112" CornerRadius="56" ClipToBounds="True" Background="{DynamicResource ForgePrimaryGradient}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasFrame}"><Panel><TextBlock Text="{Binding Initials}" FontSize="36" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" /><Image Source="{Binding Avatar}" IsVisible="{Binding HasAvatar}" Stretch="UniformToFill" /></Panel></Border><views:NativeVideoView Frame="{Binding Frame}" RemoteControlEnabled="{Binding CanControl}" RemoteInputActive="{Binding InputActive}" InputCommand="{Binding InputCommand}" />
                 <Border IsVisible="{Binding WaitingForControl}" IsHitTestVisible="False" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="16" Padding="14,10" CornerRadius="10" Background="{DynamicResource ForgeSurface}" BorderBrush="{DynamicResource ForgePrimary}" BorderThickness="1"><TextBlock Text="{loc:Translate loc_dc23c0d92928}" TextWrapping="Wrap" Foreground="{DynamicResource ForgeTextPrimary}" /></Border>
-                <TextBlock Grid.Row="1" Text="{Binding Name}" Margin="12" FontSize="12" Foreground="{DynamicResource ForgeTextSecondary}" /></Grid></Border>
+                <TextBlock x:Name="FocusedSourceCaption" Grid.Row="1" Text="{Binding Name}" Margin="12" FontSize="12" Foreground="{DynamicResource ForgeTextSecondary}" /></Grid></Border>
             </DataTemplate></ContentControl.ContentTemplate>
           </ContentControl>
         </Grid>
@@ -150,10 +137,22 @@
         </Expander>
         <TextBlock Text="{loc:TranslateBinding Feedback}" TextWrapping="Wrap" Foreground="{DynamicResource ForgeTextSecondary}" Margin="0,12" />
 </StackPanel></Grid>
-    <Border x:Name="FullscreenControls" Grid.Row="2" HorizontalAlignment="Stretch" Padding="12,10" MinHeight="76" Background="{DynamicResource ForgeSurface}" BorderBrush="{DynamicResource ForgeBorder}" BorderThickness="0,1,0,0">
+    <Border x:Name="FullscreenControls" Grid.RowSpan="4" ZIndex="2" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" MaxWidth="1080" Margin="12,0,12,12">
       <ScrollViewer x:Name="FullscreenToolbarScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
       <Border x:Name="FullscreenToolbar" Background="{DynamicResource ForgeSurfaceCard}" BorderBrush="{DynamicResource ForgeBorder}" BorderThickness="1" CornerRadius="14" Padding="12">
         <StackPanel Spacing="8">
+          <Border x:Name="PresentationHeader" Padding="4,0,4,8">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+              <Border Width="4" CornerRadius="2" Background="{DynamicResource ForgePrimaryGradient}" />
+              <StackPanel Grid.Column="1" Spacing="2"><TextBlock Text="{Binding CallTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding ParticipantSummary}" Foreground="{DynamicResource ForgeTextSecondary}" FontSize="12"/></StackPanel>
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <ComboBox x:Name="FullscreenSourcePicker" ItemsSource="{Binding Videos}" SelectedItem="{Binding FocusedVideo, Mode=TwoWay}" MaxWidth="240" MinWidth="160" AutomationProperties.Name="{loc:Translate loc_fed2378c7264}" PlaceholderText="Choose a source">
+                  <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:VideoTileViewModel"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button Content="{loc:Translate loc_352cfc749e55}" Classes="call-control" Command="{Binding ClearVideoFocusCommand}" AutomationProperties.Name="{loc:Translate loc_b3891695716e}"/>
+              </StackPanel>
+            </Grid>
+          </Border>
           <TextBlock Text="{Binding ConnectionBannerText}" IsVisible="{Binding ShowConnectionBanner}" TextWrapping="Wrap" Foreground="{DynamicResource ForgeTextSecondary}" />
           <WrapPanel HorizontalAlignment="Center">
             <Button x:Name="ExitFullscreenButton" Classes="call-control" Content="{loc:Translate loc_897e0cf78b80}" ToolTip.Tip="{loc:Translate loc_618605e9609a}" Click="Fullscreen_Click" AutomationProperties.Name="{loc:Translate loc_a7fbd109b29d}" />

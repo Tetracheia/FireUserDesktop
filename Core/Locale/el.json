@@ -2,7 +2,11 @@
   "locale": "el",
   "messages": {
     "Pin sidebar": "Καρφίτσωμα πλαϊνής στήλης",
+    "Remote files copied. Paste them to start the transfer.": "Τα απομακρυσμένα αρχεία αντιγράφηκαν. Επικολλήστε τα για να ξεκινήσει η μεταφορά.",
     "Unpin sidebar": "Ξεκαρφίτσωμα πλαϊνής στήλης",
+    "{0} missed calls": "{0} αναπάντητες κλήσεις",
+    "Org": "Οργ.",
+    "Apps": "Εφαρμ.",
     "(optional)": "(προαιρετικό)",
     "+ Create schedule": "+ Δημιουργία προγράμματος",
     "+{0} days": "+{0} ημέρες",

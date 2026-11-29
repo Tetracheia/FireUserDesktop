@@ -16,14 +16,80 @@ public sealed class RemoteClipboardTransferTests
         target.Receive(System.Text.Json.JsonSerializer.Deserialize<RemotePacket>(wire,UserIdentityDesktop.Data.ApiPayload.Json)!.Clipboard!);
         return Task.CompletedTask;
     }
-    private sealed class Clipboard(RemoteClipboardContent content) : IRemoteClipboard
+    private sealed class Clipboard(RemoteClipboardContent content, bool deferred = false) : IRemoteClipboard
     {
         internal RemoteClipboardContent Content=content;
+        public bool SupportsDeferredFiles => deferred;
+        internal readonly TaskCompletionSource<Func<Task<RemoteClipboardContent>>> Deferred =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task WriteDeferredFilesAsync(int count, Func<Task<RemoteClipboardContent>> fetch, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Assert.Equal(1, count);
+            Deferred.TrySetResult(fetch);
+            return Task.CompletedTask;
+        }
         internal readonly TaskCompletionSource<RemoteClipboardContent> Written=new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<RemoteClipboardContent> ReadAsync(CancellationToken ct){ct.ThrowIfCancellationRequested();return Task.FromResult(Content);}
         public Task WriteAsync(RemoteClipboardContent value,CancellationToken ct){ct.ThrowIfCancellationRequested();Content=value;Written.TrySetResult(value);return Task.CompletedTask;}
         public async Task<RemoteClipboardContent> ReadAfterCopyAsync(Func<Task> copy,CancellationToken ct){await copy();return await ReadAsync(ct);}
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RemoteFileCopyDefersTheTransferUntilPasteAndHonorsRevocation(bool revoke)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var directory = Path.Combine(Path.GetTempPath(), "fireuser-deferred-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var source = Path.Combine(directory, "sample.txt");
+        await File.WriteAllTextAsync(source, "synthetic file", ct);
+        var local = new Clipboard(new(null, Array.Empty<string>()), deferred: true);
+        var remote = new Clipboard(new(null, new[] { source }));
+        var sent = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var tracker = new TransferTracker();
+        using var grant = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        RemoteClipboardTransfer? controller = null;
+        RemoteClipboardTransfer? host = null;
+        try
+        {
+            controller = new(local, packet => { sent.Enqueue(packet.Operation); return Deliver(host!, packet); },
+                () => !grant.IsCancellationRequested, _ => Task.CompletedTask, _ => {}, grant.Token, transfers: tracker);
+            host = new(remote, packet => { sent.Enqueue(packet.Operation); return Deliver(controller, packet); },
+                () => !grant.IsCancellationRequested, paste => { Assert.False(paste); return Task.CompletedTask; },
+                _ => {}, grant.Token, host: true, transfers: tracker);
+            controller.Copy();
+            var fetch = await local.Deferred.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+            Assert.Equal(new[] { "request", "prepared" }, sent);
+            Assert.Empty(tracker.Snapshot());
+            Assert.False(local.Written.Task.IsCompleted);
+            if (revoke)
+            {
+                grant.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await fetch());
+                Assert.Equal(new[] { "request", "prepared" }, sent);
+                return;
+            }
+
+            var results = await Task.WhenAll(fetch(), fetch()).WaitAsync(TimeSpan.FromSeconds(10), ct);
+            var downloaded = Assert.Single(results[0].Paths);
+            Assert.Equal("synthetic file", await File.ReadAllTextAsync(downloaded, ct));
+            Assert.Equal(downloaded, Assert.Single(results[1].Paths));
+            Assert.Single(sent, op => op == "fetch");
+            Assert.Contains("chunk", sent);
+            Assert.False(local.Written.Task.IsCompleted);
+        }
+        finally
+        {
+            controller?.Dispose();
+            host?.Dispose();
+            if (controller != null) await controller.Completion;
+            if (host != null) await host.Completion;
+            Directory.Delete(directory, true);
+        }
+    }
+
     [Fact]
     public async Task Paste_StreamsTextAndAppliesBeforeRemoteShortcut()
     {

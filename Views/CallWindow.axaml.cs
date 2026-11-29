@@ -38,7 +38,7 @@ public partial class CallWindow : Window
         Closed += (_, _) => { keyboardCapture?.Dispose(); keyboardCapture = null; };
         var entryMotion = new SurfaceMotion();
         Opened += (_, _) => { if (Content is Control surface) _ = entryMotion.EnterAsync(surface, SurfaceMotion.Reduced(this), SurfaceMotionKind.Popup); };
-        Closed += (_, _) => entryMotion.Cancel();
+        Closed += (_, _) => { entryMotion.Cancel(); presentationControlsMotion.Cancel(); };
         PropertyChanged += (_, e) => { if (e.Property == MotionPreferences.ReducedProperty && MotionPreferences.GetReduced(this)) entryMotion.Cancel(); };
         SizeChanged += (_, _) => { UpdateGalleryLayout(); FullscreenToolbarScroll.MaxHeight = Math.Max(76, Bounds.Height * .4); };
         AddHandler(KeyDownEvent, PresentationKeyDown, RoutingStrategies.Tunnel);
@@ -46,7 +46,12 @@ public partial class CallWindow : Window
         AddHandler(TextInputEvent,(_,e)=>{if(IsActive&&observedModel?.ControlledScreen!=null&&RemoteVideoHasFocus)e.Handled=true;},RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent,RouteControlPointer,RoutingStrategies.Tunnel);
         AddHandler(PointerReleasedEvent,RouteControlPointer,RoutingStrategies.Tunnel);
+        AddHandler(PointerMovedEvent, RevealPresentationControls, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerMovedEvent,RouteControlPointer,RoutingStrategies.Tunnel);
+        PointerExited += (_, _) =>
+        {
+            if (!HoldPresentationControls) ShowPresentationControls(false);
+        };
         AddHandler(PointerWheelChangedEvent,RouteControlPointer,RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
@@ -99,6 +104,37 @@ public partial class CallWindow : Window
         var picker = new ScreenSharePicker { DataContext = new ScreenSharePickerViewModel(sources), RequestedThemeVariant = ActualThemeVariant };
         return await picker.ShowDialog<ScreenShareSource?>(this);
     }
+    private readonly SurfaceMotion presentationControlsMotion = new();
+    private bool keyboardPresentationControls;
+    private bool HoldPresentationControls =>
+        (keyboardPresentationControls && FullscreenControls.IsKeyboardFocusWithin) ||
+        FullscreenSourcePicker.IsDropDownOpen || ControlSessionsButton.Flyout?.IsOpen == true ||
+        CallDevicesButton.Flyout?.IsOpen == true;
+
+    private void ShowPresentationControls(bool show)
+    {
+        if (Classes.Contains("show-presentation-controls") == show) return;
+        presentationControlsMotion.Cancel();
+        Classes.Set("show-presentation-controls", show);
+        if (show)
+            _ = presentationControlsMotion.EnterAsync(FullscreenControls, SurfaceMotion.Reduced(this), SurfaceMotionKind.Overlay);
+    }
+
+    private void RevealPresentationControls(object? sender, PointerEventArgs e)
+    {
+        if (!presentationFullscreen) return;
+        if (HoldPresentationControls) return;
+        keyboardPresentationControls = false;
+        var point = e.GetPosition(this);
+        var edge = observedModel?.ControlledScreen?.InputActive == true ? 10 / RenderScaling : 24;
+        var withinEdge = point.Y >= ClientSize.Height - edge && point.Y < ClientSize.Height;
+        var overControls = FullscreenControls.IsVisible &&
+            new Rect(FullscreenControls.Bounds.Size).Contains(e.GetPosition(FullscreenControls));
+        // Keep the overlay open while crossing the bottom margin into the controls.
+        var crossingMargin = FullscreenControls.IsVisible && point.Y >= ClientSize.Height - 12 && point.Y < ClientSize.Height;
+        ShowPresentationControls(withinEdge || overControls || crossingMargin);
+    }
+
     private void Fullscreen_Click(object? sender, RoutedEventArgs e) => ToggleShareFullscreen();
     private void ToggleShareFullscreen()
     {
@@ -107,6 +143,7 @@ public partial class CallWindow : Window
         previousWindowState = WindowState; previousMembers = vm.ShowCallMembers; previousChat = vm.ShowCallChat;
         vm.ShowCallMembers = vm.ShowCallChat = false;
         presentationFullscreen = true; Classes.Add("share-fullscreen");
+        ShowPresentationControls(false);
         if(OperatingSystem.IsLinux())borderlessPresentation.Enter();
         else WindowState = WindowState.FullScreen;
     }
@@ -114,6 +151,8 @@ public partial class CallWindow : Window
     {
         if (!presentationFullscreen) return;
         presentationFullscreen = false;controlFullscreen = false; Classes.Remove("share-fullscreen");
+        keyboardPresentationControls = false;
+        ShowPresentationControls(false);
         if(OperatingSystem.IsLinux())borderlessPresentation.Exit(restoreWindowState);
         else if(restoreWindowState)WindowState=previousWindowState;
         if (observedModel != null) { observedModel.ShowCallMembers = previousMembers; observedModel.ShowCallChat = previousChat; }
@@ -130,7 +169,14 @@ public partial class CallWindow : Window
             if (RemoteVideoHasFocus) { RouteControlKey(e,true); return; }
         }
         if (e.KeyModifiers != KeyModifiers.None) return;
-        if (e.Key == Key.Escape && presentationFullscreen) { ExitShareFullscreen(); e.Handled = true; }
+        if (e.Key == Key.F6 && presentationFullscreen)
+        {
+            keyboardPresentationControls = true;
+            ShowPresentationControls(true);
+            ExitFullscreenButton.Focus(NavigationMethod.Tab);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && presentationFullscreen) { ExitShareFullscreen(); e.Handled = true; }
         else if (e.Key == Key.F11 && (presentationFullscreen || observedModel != null)) { ToggleShareFullscreen(); e.Handled = true; }
     }
     internal bool RemoteVideoHasFocus => observedModel?.ControlledScreen?.InputActive == true && ControlledView()?.IsKeyboardFocusWithin == true;
@@ -158,6 +204,8 @@ public partial class CallWindow : Window
     private void OnPresentationChanged(object? sender, PropertyChangedEventArgs e)
     {
         keyboardCapture?.Refresh();
+        if (e.PropertyName == nameof(WorkspaceViewModel.ReduceMotion) && SurfaceMotion.Reduced(this))
+            presentationControlsMotion.Cancel();
         if (e.PropertyName == nameof(WorkspaceViewModel.ControlRequester))
         {
             controlRequestToast?.Close(); controlRequestToast = null;

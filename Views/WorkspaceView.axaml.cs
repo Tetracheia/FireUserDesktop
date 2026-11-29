@@ -131,7 +131,11 @@ public partial class WorkspaceView : UserControl
         var parent = editor.Parent as Panel;
         parent?.Children.Remove(editor); vm.Feedback = ""; vm.FormValidationIssue = null;
         var window = new WorkspaceFormWindow(editor, vm, kind) { RequestedThemeVariant = owner.ActualThemeVariant };
-        if (owner.Screens.ScreenFromWindow(owner) is {} screen) window.MaxHeight = Math.Max(400, screen.WorkingArea.Height / screen.Scaling - 48);
+        if (owner.Screens.ScreenFromWindow(owner) is {} screen)
+        {
+            window.Width = Math.Min(window.Width, Math.Max(window.MinWidth, screen.WorkingArea.Width / screen.Scaling - 48));
+            window.MaxHeight = Math.Max(window.MinHeight, screen.WorkingArea.Height / screen.Scaling - 48);
+        }
         editorWindows[kind] = window;
         window.Closed += (_, _) =>
         {
