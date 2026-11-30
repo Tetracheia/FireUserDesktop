@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="Application/UserIdentityDesktop.Application.csproj" />
+  <Project Path="Core/UserIdentityDesktop.Core.csproj" />
+  <Project Path="Data/UserIdentityDesktop.Data.csproj" />
+  <Project Path="Service/UserIdentityDesktop.Service.csproj" />
+  <Project Path="Tests/UserIdentityDesktop.Tests.csproj" />
+  <Project Path="UserIdentityDesktop.csproj" />
+</Solution>

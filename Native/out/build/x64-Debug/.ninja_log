@@ -1,0 +1,18 @@
+# ninja log v7
+47	608	8177278801151077	CMakeFiles/keyboard_codes_tests.dir/keyboard_codes_tests.cpp.obj	f5870d6b9e229562
+23	859	8177278800901864	CMakeFiles/fireuser_livekit.dir/screen_output.cpp.obj	5e19bc0e81442fbd
+55	1201	8177278801219300	CMakeFiles/screen_quality_tests.dir/screen_quality_tests.cpp.obj	816b1cd5fa426fac
+81	1432	8177278801485745	CMakeFiles/bridge_smoke.dir/bridge_smoke.cpp.obj	f394ecef56ae82fc
+30	1484	8177278800966792	CMakeFiles/fireuser_livekit.dir/desktop_input.cpp.obj	9cf61fa41d1bd778
+63	1709	8177278801305158	CMakeFiles/video_scaling_tests.dir/video_scaling_tests.cpp.obj	bf12f6beaa11bdb9
+16	2089	8177278800835687	CMakeFiles/fireuser_livekit.dir/audio_devices.cpp.obj	a6c2923dc12330c0
+39	2492	8177278801058858	CMakeFiles/fireuser_livekit.dir/keyboard_capture.cpp.obj	a5ebfb84880c40be
+73	3194	8177278801402104	CMakeFiles/video_source_tests.dir/video_source_tests.cpp.obj	925429dcc0ab54f8
+1709	3407	8177278817757669	video_scaling_tests.exe	bbf153145dea9a54
+610	3482	8177278806765579	keyboard_codes_tests.exe	6719d69d3eca25fe
+1201	3631	8177278812689192	screen_quality_tests.exe	38c7884964a61693
+7	3693	8177278800745650	CMakeFiles/fireuser_livekit.dir/fireuser_livekit.cpp.obj	51312cfb40f3e002
+3195	4774	8177278832612715	video_source_tests.exe	caa6b308211b35af
+3693	5615	8177278852873587	fireuser_livekit.dll	fa6d44e4db3a40f6
+3693	5615	8177278852873587	fireuser_livekit.lib	fa6d44e4db3a40f6
+5615	6904	8177278856820323	bridge_smoke.exe	4e1bbdac2eb3fae1
