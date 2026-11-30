@@ -19,3 +19,14 @@ Initial Strix: `1.7.1`, sandbox `1.4.1`, deep source-only run `desktop_e37e`, co
 Retest `desktop-credentials_d65d`: completed, configured `openai/nemotron-3.5-lightning-30b-a3b`; six source surfaces, no filed vulnerability. **Rejected report claims:** tests were not executed in the sandbox (history contains only file reads); origin changes do not themselves revoke server sessions; a new login after logout is allowed. Local TRX files, rather than generated prose, establish executed tests. Codex subsequently tightened `IsAuthenticated` to include origin matching and requested a final source retest.
 
 Source-only reports do not establish production exploit closure, Windows/macOS/native correctness or exhaustive security. Full desktop build/test is blocked by missing Linux X11/XTest development dependencies and a stale CMake path `/tmp/fireuser-native-dev-root/usr/include`. The focused harness intentionally excludes that unrelated media build; it does not replace its acceptance gate. Human UAT and runtime penetration coverage remain incomplete.
+
+## Linux display backend (2026-11-29)
+
+Display initialization uses Avalonia's shipped fallback. Wayland capture and
+input still depend on the selected portal session and its permissions. The
+no-X11 native build runs `bridge_abi_lifecycle` to verify unsupported bounds and
+input, no keyboard capture handle, and safe cleanup. See
+[verification](../handover/verification.md#linux-display-verification-2026-11-29).
+The build change adds no remote entry point or consent bypass. Strix and new
+runtime penetration scripts are not applicable to this change. The real portal
+permission dialog and compositor revocation remain manual acceptance cases.

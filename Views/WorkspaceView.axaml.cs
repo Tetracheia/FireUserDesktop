@@ -194,7 +194,7 @@ public partial class WorkspaceView : UserControl
         if (e.PropertyName == nameof(WorkspaceViewModel.Incoming))
         {
             incomingWindow?.Close(); incomingWindow = null;
-            if (model?.Incoming != null) { incomingWindow = new IncomingCallWindow(model); incomingWindow.Show(); }
+            if (model?.Incoming != null) { incomingWindow = new IncomingCallWindow(model, TopLevel.GetTopLevel(this) as Window); incomingWindow.Show(); }
         }
         if (e.PropertyName == nameof(WorkspaceViewModel.SelectedWorkspaceTab)) { calendarGeneration++; calendarMotion.Cancel(); }
         if (e.PropertyName == nameof(WorkspaceViewModel.ReduceMotion)) { if (model?.ReduceMotion == true) foreach (var tabs in this.GetVisualDescendants().OfType<TabControl>()) TabMotion.Stop(tabs); UpdateMotion(); }

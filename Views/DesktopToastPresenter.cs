@@ -106,6 +106,7 @@ public sealed class DesktopToastPresenter(Window owner, Func<bool> reducedMotion
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         }
+        PositionAll();
         toast.Show();
     }
     private static async Task DisposeAfterDisplay(Task display, CancellationTokenSource lifetime)

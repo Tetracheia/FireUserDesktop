@@ -4,6 +4,12 @@ On Windows, macOS and X11, Share screen opens an Avalonia picker with **Entire s
 
 ## Wayland (including Hyprland)
 
+Avalonia 12.1.2 tries the native Wayland window backend before X11. Use
+`FIREUSER_FORCE_X11=1` if you need XWayland for the app windows. A Wayland
+session still uses its portals for screen sharing and approved input if the
+windows use XWayland. Native Wayland windows use focused in-window keyboard
+events for controller input. Compositor-reserved shortcuts may stay local.
+
 Wayland bypasses the application picker and opens the compositor’s screen selection directly. If the compositor exposes only window sharing, that advertised type is used. Discovery checks `org.freedesktop.portal.ScreenCast.AvailableSourceTypes`. The system selection runs `CreateSession → SelectSources → Start → OpenPipeWireRemote`. `Start` opens the compositor's sharing dialog; Fire User does not implement or replace Hyprland/KDE/GNOME's permission UI. The portal receives one requested type and `multiple=false`, with no persistence or restore token. Cancellation closes the pending request and session. Session revocation stops capture.
 
 Native GStreamer consumes the portal-issued PipeWire Unix FD and selected stream. A returned `pipewire-serial` is preferred as `target-object`; older portals use their selected node ID. The application never opens an unrestricted PipeWire connection as a fallback, and never uses XWayland capture under Wayland. It publishes only after the first complete RGBA frame. GStreamer converts/scales to the existing 1920×1080 screen transport; one latest appsink buffer is retained, with local preview capped at 10 FPS. Static sources do not require a repeated frame or an inactivity timeout.

@@ -13,3 +13,17 @@ For every case record build/commit, OS, actor, fixture IDs, steps completed, obs
 | UAT-SEC-005 / FR-SEC-004 | In disposable profile only, back up fixture settings, supply malformed JSON, start application, then restore valid fixture settings. Also deny fixture-file replacement. | Configuration fails visibly without overwriting malformed bytes or restoring a secret; repaired settings permit a fresh sign-in. | Restore permissions/settings, remove only fixture backups. Malformed case automated; UI/unwritable-file behavior pending. |
 
 UI accessibility, Windows/macOS behavior and native device flows are reviewed unchanged in scope and remain manual/unexecuted. No latency target was established. Automated cases do not constitute human UAT acceptance.
+
+## Linux display selection
+
+Use a disposable Linux user profile with no existing Fire User process. See
+the [Linux prerequisites](../../README.md#build-and-run). Run from the repository.
+Record OS/compositor, revision, build output, exit code, and whether the window
+opened. Remove only the disposable profile after collecting evidence.
+
+| Case | Steps | Pass criteria |
+| --- | --- | --- |
+| UAT-DISPLAY-001 / FR-DESK-DISPLAY-001 | In a Wayland session run `env -u DISPLAY WAYLAND_DEBUG=client dotnet run --project UserIdentityDesktop.csproj -c Release -- --startup-smoke-test`. | The window opens, the log shows an `xdg_surface` request, and the process exits normally. |
+| UAT-DISPLAY-002 / FR-DESK-DISPLAY-001 | With working X11/XWayland, pass a nonexistent `WAYLAND_DISPLAY` to the same command and keep `DISPLAY` set. Repeat with a valid Wayland display and `FIREUSER_FORCE_X11=1`. | Both runs open a window and exit normally using X11. |
+| UAT-DISPLAY-003 / FR-DESK-DISPLAY-001 | On Wayland, use a synthetic account in a test call. Deny the system chooser, retry and approve, then revoke from the compositor. Repeat with the X11 window override. | Denial starts no share, retry shares only the selected source, and revocation stops sharing. XWayland never replaces the portal path. |
+| UAT-DISPLAY-004 / NFR-DESK-DISPLAY-001 | Build with `dotnet build UserIdentityDesktop.csproj -c Release` on a Linux build image without the X11 development packages. Repeat on a build image with all three packages. | Both builds pass native CTest. The first passes the ABI checks for unavailable native input. The second logs `X11 remote input enabled` and passes keyboard usage mapping. |

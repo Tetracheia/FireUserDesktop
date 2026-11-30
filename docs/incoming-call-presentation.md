@@ -6,6 +6,21 @@ Web users with Busy availability hear the existing ringtone while a compact rece
 
 The native desktop receiving window is vertically centered within the primary screen working area and inset from the right. Placement accounts for display scaling, working-area offsets and updated card height. Entry uses the shared Toast motion, sliding in from the right, and respects reduced motion. It stays non-activating and usable when the main app is minimized.
 
+The restored call and message cards are floating Fire User windows. On KDE
+Plasma, Fire User selects XWayland when it is available because Avalonia
+12.1.2's native Wayland window backend ignores position and taskbar hints.
+On an X11 window backend the cards request their right-edge position before
+mapping, skip the taskbar, and request no focus. Where native Wayland is the
+only available backend, the compositor decides placement and taskbar entries.
+
+**UAT-DISPLAY-005**. On KDE Plasma with XWayland available, sign in with a
+synthetic account and close Fire User to the tray. With another application
+active, send the account a message and then place a call from a second test
+account. Verify both cards appear near the screen's right edge, the active app
+keeps focus, and the taskbar gains no item. Decline the test call and verify
+the card closes. Record the compositor, monitor layout, desktop scale, and
+result. Clear the synthetic messages and test call after collecting evidence.
+
 | Requirement | Evidence |
 | --- | --- |
 | Busy rings with a compact card and no full overlay | app-call-notifications.spec.ts: `uses the right receiving surface and ringtone for status 3` |

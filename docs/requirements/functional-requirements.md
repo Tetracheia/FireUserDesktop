@@ -10,3 +10,11 @@ Scope: the 2026-11-15 credential remediation. Other desktop features were not re
 | FR-SEC-004 | Configuration persistence replaces the file atomically. Malformed/unreadable configuration or failed cleanup must fail visibly rather than silently enable an insecure session or overwrite unreadable settings. |
 
 An invalid legacy origin falls back to the existing HTTPS default, with no restored refresh credential. This is not a migration of sessions to another server. Changing origins does not itself revoke the old session on its server; logout attempts revocation at the original origin. See [traceability](traceability-matrix.md).
+
+## Linux window backend
+
+- **FR-DESK-DISPLAY-001** Linux prefers native Wayland. On Plasma, use a
+  reachable XWayland display so floating cards can appear at the screen's
+  right edge without a taskbar entry. Use X11 when Wayland cannot initialize
+  or when the operator sets `FIREUSER_FORCE_X11=1`. Keep screen sharing and
+  input on their existing session-specific permission paths.

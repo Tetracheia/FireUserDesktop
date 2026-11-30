@@ -28,3 +28,14 @@ Conversation recency, stable selection and chronological history merge use `View
 | NFR-DESK-VAULT | Use the current user’s OS vault and clear the settings handle on sign-out, origin change, or server rejection | `VaultCredentialIsScopedToTheOriginAndRemovedOnSignedOutLogout`, `FailedVaultWriteClearsTheOldRefreshTokenFromRestartButKeepsTheCurrentSession`, UAT-RESUME-03 |
 
 See [desktop auto-login acceptance](../testing/desktop-autologin.md) for the sequence and verification boundaries. The server-side credential schema and authorization model were reviewed unchanged.
+
+## Linux display backend
+
+| Requirement | Code | Verification |
+| --- | --- | --- |
+| FR-DESK-DISPLAY-001 | `Program.BuildAvaloniaApp`, `ScreenSources.IsWayland`, `DesktopToastPresenter`, `IncomingCallWindow` | UAT-DISPLAY-001 through 003, [UAT-DISPLAY-005](../incoming-call-presentation.md), `Capture_RefusesXWaylandFallbackEvenWhenDisplayExists` |
+| NFR-DESK-DISPLAY-001 | `Native/CMakeLists.txt`, `Native/desktop_input_unavailable.cpp` | UAT-DISPLAY-004, `bridge_abi_lifecycle` with and without X11 development files |
+
+The conceptual schema, screen-sharing sequence, and use cases were reviewed
+unchanged. The display backend is selected before the app starts and introduces
+no domain state or portal permission transition.

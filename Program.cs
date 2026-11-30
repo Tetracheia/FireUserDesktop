@@ -1,6 +1,7 @@
 using Avalonia;
 using System;
 using System.Linq;
+using System.Runtime.InteropServices;
 using UserIdentityDesktop.Core;
 using UserIdentityDesktop.Service;
 
@@ -72,12 +73,48 @@ sealed class Program
 
     // Avalonia configuration, don't remove; also used by visual designer.
     public static AppBuilder BuildAvaloniaApp()
-        => AppBuilder.Configure<App>()
+    {
+        var builder = AppBuilder.Configure<App>()
             .UsePlatformDetect()
-            .With(new X11PlatformOptions { WmClass = ApplicationIdentity.LinuxDesktopId })
+            .With(new X11PlatformOptions { WmClass = ApplicationIdentity.LinuxDesktopId });
+
+        if (Environment.GetEnvironmentVariable("FIREUSER_FORCE_X11") != "1" && !UsePlasmaXWayland())
+            builder.UseWaylandWithFallback();
+
+        return builder
 #if DEBUG
             .WithDeveloperTools()
 #endif
             .WithInterFont().With(DesktopFonts.Defaults).ConfigureFonts(DesktopFonts.Configure)
             .LogToTrace();
+    }
+
+    private static bool UsePlasmaXWayland()
+    {
+        // shortcut: native Wayland on Plasma needs position and taskbar support before using it for floating alerts.
+        if (!OperatingSystem.IsLinux() ||
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")) ||
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DISPLAY")) ||
+            Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP")?.Split(':').Contains("KDE", StringComparer.OrdinalIgnoreCase) != true)
+            return false;
+
+        try
+        {
+            XInitThreads();
+            var display = XOpenDisplay(IntPtr.Zero);
+            if (display == IntPtr.Zero) return false;
+            XCloseDisplay(display);
+            return true;
+        }
+        catch (DllNotFoundException) { return false; }
+    }
+
+    [DllImport("libX11.so.6")]
+    private static extern int XInitThreads();
+
+    [DllImport("libX11.so.6")]
+    private static extern IntPtr XOpenDisplay(IntPtr name);
+
+    [DllImport("libX11.so.6")]
+    private static extern int XCloseDisplay(IntPtr display);
 }

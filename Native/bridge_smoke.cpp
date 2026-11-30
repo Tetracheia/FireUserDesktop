@@ -8,6 +8,15 @@ int main() {
         fireuser::screen_quality(3200000).fps != 60 || fireuser::screen_quality(6400000, true).fps != 15 ||
         fireuser::screen_quality(-1).height != 720) return 5;
     if (fu_abi_version() != 7) return 1;
+#ifdef FIREUSER_NO_X11_INPUT
+    int width = 0, height = 0;
+    const auto key = [](int64_t, int, int) {};
+    if (fu_input_supported() != 0 || fu_desktop_bounds(&width, &height) != -1 ||
+        fu_apply_input(2, 0, 0, 4, 1) != -1 || fu_keyboard_capture_open(1, key) != nullptr ||
+        fu_keyboard_capture_renew(nullptr, 1, 1) != -1) return 9;
+    fu_keyboard_capture_close(nullptr);
+    fu_release_input();
+#endif
 #ifdef __linux__
     constexpr int interactive_fps=30;
 #else

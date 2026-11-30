@@ -8,3 +8,10 @@
 | NFR-SEC-004 | Security tooling uses synthetic fixtures, explicit repository targets, offline package restoration, time limits and an internal source-scan network. Strix receives disposable copies, not deployment settings or account credentials. |
 
 Performance/availability targets: **TBD**, no new product SLA established. Accessibility, localization, native media and platform support: **reviewed unchanged** in this data-layer patch; physical-device and non-Linux validation remain unexecuted. Memory-only storage does not protect against process inspection or host compromise; previously copied files/backups cannot be recalled.
+
+## Linux native build
+
+- **NFR-DESK-DISPLAY-001** The native bridge builds without X11, XTest, or XCB
+  development packages. Its existing ABI reports native desktop input as
+  unavailable in that build. Builds with the full development packages retain
+  the X11 input provider.

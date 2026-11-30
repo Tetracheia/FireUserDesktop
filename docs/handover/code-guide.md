@@ -1,6 +1,6 @@
 # Code guide
 
-Actual stack: Avalonia `12.1.2`, .NET `10`, CommunityToolkit MVVM; tests use xUnit v3. Dependencies and layering are unchanged.
+Actual stack: Avalonia `12.1.2`, .NET `10`, CommunityToolkit MVVM; tests use xUnit v3.
 
 | Module | Responsibility / review scope |
 | --- | --- |
@@ -28,3 +28,22 @@ Desktop startup restores only the refresh token through the current user’s OS 
 The default task in `.vscode/tasks.json` runs the desktop Debug project build from the workspace root. The project file builds and tests the native bridge before packaging its runtime files with the managed application. CMake Tools points at `Native`; its configure-on-open option is disabled so it does not bypass the project’s pinned SDK setup.
 
 To verify the build, open the desktop folder and run **Build Fire User Connect**. The task must finish successfully and produce `bin/Debug/net10.0/Fire User Connect.dll`. The Release test project includes credential, password recovery and workspace regressions. Both commands use the platform prerequisites in the [README](../../README.md).
+
+## Linux display backend
+
+`Program.BuildAvaloniaApp` configures the existing platform backend before
+applying Avalonia's `UseWaylandWithFallback`. The pinned `Avalonia.Wayland`
+package initializes Wayland and handles the fallback to X11. The X11 window
+override does not change `ScreenSources.IsWayland`, which routes screen capture
+and approved input through the compositor portals on a Wayland session.
+
+On Plasma, `Program` probes the XWayland display before selecting it. An
+unavailable display leaves native Wayland eligible. The notification and
+incoming-call windows keep their original cards and set their working-area
+position before showing.
+
+`Native/CMakeLists.txt` includes the X11 host input and native shortcut
+providers only when the X11, XTest, and XCB development files are available.
+Otherwise `desktop_input_unavailable.cpp` keeps the ABI and reports input
+unavailable. X11 screen viewing/capture still uses the existing X11 runtime
+libraries, and portal input is managed by `ScreenCastPortal`.

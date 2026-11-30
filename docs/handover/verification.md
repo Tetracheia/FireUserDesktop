@@ -21,3 +21,35 @@ Executed:
 Blocked/unexecuted: final OpenCode source review, final SignalR Strix follow-up, full desktop build/test; Windows/macOS, real devices/media/input; human UAT; real two-origin/two-account permission/tenant matrix; production exploit reproduction/retest, load/DoS monitoring and recovery. OpenCode's advertised zero-cost built-in route returned “Free usage limit reached”; gateway routes returned stream/context/cooldown failures. No paid route or quota bypass was enabled. Diagram sources were manually inspected; Mermaid/PlantUML renderers were unavailable. No full-project handover or exhaustive security acceptance is claimed.
 
 Raw execution artifacts for this session are under `/tmp/fireuser-security-preflight-fyh9qfjk/`, including `final-script-results/desktop-credentials.trx`, `baseline-control/results/baseline-control.trx`, original delegated reviews and source-scan run metadata. Temporary paths are local evidence references, not durable committed artifacts or secrets to publish. Preserve only sanitized summaries in version control.
+
+## Linux display verification (2026-11-29)
+
+- Fedora 45 KDE, .NET SDK 10.0.113, Avalonia 12.1.2. Release built without
+  X11 development packages. Native CTest passed 4/4, including the unsupported
+  input ABI checks. The bridge had no direct X11, XTest, or XCB linkage.
+- With the signed Fedora development packages extracted to a temporary
+  directory, the X11-enabled native build passed 5/5 CTests, including keyboard
+  usage mapping. X11, XTest, and XCB linkage was present. The private Xvfb
+  keyboard capture test requires `xvfb-run`, which was unavailable.
+- The Release managed suite passed 581 tests with six skipped and none failed.
+- Startup smoke passed without `DISPLAY` and created a Wayland `xdg_surface`.
+  An invalid Wayland display and an explicitly forced X11 run both opened a
+  window without a Wayland surface. Each launch used a disposable profile.
+  Live call/portal approval, compositor revocation, and Windows/macOS runs are
+  pending. See [acceptance cases](../testing/user-acceptance-tests.md#linux-display-selection).
+- Strix was not applicable to display selection and disabling unavailable
+  native input. FreeLLMAPI's bounded test-plan review timed out. OpenCode could
+  not find either of the required DeepSeek provider routes. Local source review,
+  native and managed tests, and startup smoke were completed.
+
+## Plasma floating alerts (2026-11-30)
+
+- Fedora KDE, with the main window hidden and a different app active: the
+  synthetic message and incoming call used XWayland and appeared 16 and 20
+  pixels from the right working-area edge, respectively. Both set
+  `_NET_WM_STATE_SKIP_TASKBAR`. The active X11 window ID stayed the same.
+- With an unreachable X11 display in the same session, startup recovered to
+  native Wayland and created a Wayland `xdg_surface`.
+- Release alert, microphone join and toast tests passed 23/23. Native
+  CTest passed 4/4. No live accounts, call signaling, or screen capture were
+  used in the desktop probe. See [UAT-DISPLAY-005](../incoming-call-presentation.md).

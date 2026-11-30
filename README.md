@@ -18,7 +18,14 @@ see [building release packages](docs/building-release-packages.md).
 
 For development install .NET 10, PowerShell 7, CMake 3.24+ and a C++20 compiler.
 On Windows install Visual Studio's Desktop development with C++ workload.
-On Linux install the X11/XTest development packages (`libx11-dev libxtst-dev`).
+Linux uses XWayland on KDE Plasma when available so floating alerts can appear
+at the right edge without a taskbar entry. Other Wayland desktops prefer
+native Wayland windows and fall back to X11. A Wayland development build
+can run without the X11 development packages. To include X11 remote input
+in the native bridge, install `libX11-devel libXtst-devel libxcb-devel` on Fedora
+or `libx11-dev libxtst-dev libxcb1-dev` on Debian/Ubuntu before building.
+Set `FIREUSER_FORCE_X11=1` to use X11/XWayland for the windows. Screen sharing
+on Wayland still requires the compositor portal and PipeWire.
 Build on the intended operating system and architecture. In VS Code, open the
 desktop repository folder and run **Build Fire User Connect** with the default
 build shortcut. It runs the Debug project build, including the native CMake

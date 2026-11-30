@@ -14,7 +14,7 @@ public sealed partial class IncomingCallWindow : Window
     private readonly WorkspaceViewModel? model;
     private readonly string? callId;
     public IncomingCallWindow() { InitializeComponent(); _ = new WindowMotion(this, SurfaceMotionKind.Toast); }
-    public IncomingCallWindow(WorkspaceViewModel vm) : this()
+    public IncomingCallWindow(WorkspaceViewModel vm, Window? owner = null) : this()
     {
         model = vm; callId = vm.Incoming!.CallId;
         DataContext = vm;
@@ -31,8 +31,11 @@ public sealed partial class IncomingCallWindow : Window
         decline.Click += async (_, _) => { if (vm.Incoming?.CallId == callId) await vm.DeclineCommand.ExecuteAsync(null); };
         void PlaceAlert()
         {
-            if (Screens.Primary is {} screen) Position = RightCenter(screen.WorkingArea, Bounds.Width > 0 ? Bounds.Width : Width, Bounds.Height > 0 ? Bounds.Height : Height, screen.Scaling);
+            var screen = owner?.Screens.ScreenFromWindow(owner) ?? Screens.Primary;
+            if (screen != null)
+                Position = RightCenter(screen.WorkingArea, Bounds.Width > 0 ? Bounds.Width : Width, Bounds.Height > 0 ? Bounds.Height : Height, screen.Scaling);
         }
+        PlaceAlert();
         Opened += (_, _) => PlaceAlert(); SizeChanged += (_, _) => PlaceAlert();
         vm.PropertyChanged += Changed;
         Closed += (_, _) => vm.PropertyChanged -= Changed;
