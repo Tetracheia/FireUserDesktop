@@ -15,7 +15,7 @@ internal interface IScreenFrameSource : IDisposable
 internal sealed class PipeWireCapture : IScreenFrameSource
 {
     private readonly ScreenCastPortal portal;
-    private IntPtr pipeline, sink, bus;
+    private IntPtr pipeline, sink, bus, scaleInput, captureCaps;
     private int stopped;
     internal const int FrameBytes = 1920 * 1080 * 4;
     public static void CheckRuntime()
@@ -39,10 +39,19 @@ internal sealed class PipeWireCapture : IScreenFrameSource
         {
             CheckRuntime();
             var target = portal.Serial is {} serial ? "target-object=" + serial : "path=" + portal.Node;
-            pipeline = Gst.gst_parse_launch($"pipewiresrc fd={portal.Remote!.DangerousGetHandle().ToInt32()} {target} do-timestamp=true ! videoconvert ! videoscale add-borders=true ! video/x-raw,format=RGBA,width=1920,height=1080,pixel-aspect-ratio=1/1 ! appsink name=frames sync=false max-buffers=1 drop=true", out var error);
+            pipeline = Gst.gst_parse_launch($"pipewiresrc fd={portal.Remote!.DangerousGetHandle().ToInt32()} {target} do-timestamp=true ! videoconvert ! videoscale name=screen_scale add-borders=true ! video/x-raw,format=RGBA,width=1920,height=1080,pixel-aspect-ratio=1/1 ! appsink name=frames sync=false max-buffers=1 drop=true", out var error);
             if (error != IntPtr.Zero) { Gst.g_error_free(error); throw new IOException("Could not create the native PipeWire screen capture pipeline. Check the installed GStreamer plugins."); }
             if (pipeline == IntPtr.Zero) throw new IOException("Could not create the PipeWire capture pipeline.");
             sink = Gst.gst_bin_get_by_name(pipeline, "frames"); bus = Gst.gst_element_get_bus(pipeline);
+            if (portal.RemoteControlRequested)
+            {
+                var scaler = Gst.gst_bin_get_by_name(pipeline, "screen_scale");
+                if (scaler != IntPtr.Zero)
+                {
+                    scaleInput = Gst.gst_element_get_static_pad(scaler, "sink");
+                    Gst.gst_object_unref(scaler);
+                }
+            }
             if (Gst.gst_element_set_state(pipeline, 4) == 0) throw new IOException("The approved PipeWire screen stream could not start.");
         }
         catch { Dispose(); throw; }
@@ -57,12 +66,38 @@ internal sealed class PipeWireCapture : IScreenFrameSource
             var sample = Gst.gst_app_sink_try_pull_sample(sink, 200_000_000);
             if (sample != IntPtr.Zero)
             {
-                CopySample(sample, buffer); return;
+                CopySample(sample, buffer);
+                UpdateCaptureGeometry();
+                return;
             }
             var error = Gst.gst_bus_pop_filtered(bus, 2); // GST_MESSAGE_ERROR
             if (error != IntPtr.Zero) { Gst.gst_mini_object_unref(error); throw new IOException("PipeWire capture stopped. Check the compositor portal and PipeWire services."); }
             if (Gst.gst_app_sink_is_eos(sink) != 0) throw new IOException("The shared screen or window is no longer available.");
         }
+    }
+    private void UpdateCaptureGeometry()
+    {
+        if (scaleInput == IntPtr.Zero) return;
+        var caps = Gst.gst_pad_get_current_caps(scaleInput);
+        if (caps == captureCaps)
+        {
+            if (caps != IntPtr.Zero) Gst.gst_mini_object_unref(caps);
+            return;
+        }
+        if (captureCaps != IntPtr.Zero) Gst.gst_mini_object_unref(captureCaps);
+        captureCaps = caps;
+        if (caps != IntPtr.Zero)
+        {
+            var format = Gst.gst_caps_get_structure(caps, 0);
+            if (format != IntPtr.Zero && Gst.gst_structure_get_int(format, "width", out var width) != 0 && Gst.gst_structure_get_int(format, "height", out var height) != 0)
+            {
+                var aspect = Gst.gst_structure_get_fraction(format, "pixel-aspect-ratio", out var numerator, out var denominator) != 0
+                    ? (double)numerator / denominator : 1;
+                portal.SetCaptureGeometry(width, height, aspect);
+                return;
+            }
+        }
+        portal.SetCaptureGeometry(0, 0, 1);
     }
     internal static void CopySample(IntPtr sample, byte[] buffer)
     {
@@ -83,6 +118,8 @@ internal sealed class PipeWireCapture : IScreenFrameSource
     public void Dispose()
     {
         Stop();
+        if (captureCaps != IntPtr.Zero) { Gst.gst_mini_object_unref(captureCaps); captureCaps = IntPtr.Zero; }
+        if (scaleInput != IntPtr.Zero) { Gst.gst_object_unref(scaleInput); scaleInput = IntPtr.Zero; }
         if (sink != IntPtr.Zero) { Gst.gst_object_unref(sink); sink = IntPtr.Zero; }
         if (bus != IntPtr.Zero) { Gst.gst_object_unref(bus); bus = IntPtr.Zero; }
         if (pipeline != IntPtr.Zero) { Gst.gst_object_unref(pipeline); pipeline = IntPtr.Zero; }
@@ -94,6 +131,11 @@ internal sealed class PipeWireCapture : IScreenFrameSource
         [DllImport(Core)] internal static extern IntPtr gst_element_factory_find([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
         [DllImport(Core)] internal static extern IntPtr gst_parse_launch([MarshalAs(UnmanagedType.LPUTF8Str)] string text, out IntPtr error);
         [DllImport(Core)] internal static extern IntPtr gst_bin_get_by_name(IntPtr bin, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+        [DllImport(Core)] internal static extern IntPtr gst_element_get_static_pad(IntPtr element, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+        [DllImport(Core)] internal static extern IntPtr gst_pad_get_current_caps(IntPtr pad);
+        [DllImport(Core)] internal static extern IntPtr gst_caps_get_structure(IntPtr caps, uint index);
+        [DllImport(Core)] internal static extern int gst_structure_get_int(IntPtr structure, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, out int value);
+        [DllImport(Core)] internal static extern int gst_structure_get_fraction(IntPtr structure, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, out int numerator, out int denominator);
         [DllImport(Core)] internal static extern IntPtr gst_element_get_bus(IntPtr element);
         [DllImport(Core)] internal static extern int gst_element_set_state(IntPtr element, int state);
         [DllImport(Core)] internal static extern IntPtr gst_bus_pop_filtered(IntPtr bus, uint types);

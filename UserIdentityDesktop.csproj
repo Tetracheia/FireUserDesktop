@@ -12,8 +12,6 @@
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/favicon.ico</ApplicationIcon>
-    <NativeRuntimeIdentifier Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</NativeRuntimeIdentifier>
-    <NativeRuntimeIdentifier Condition="'$(NativeRuntimeIdentifier)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</NativeRuntimeIdentifier>
   </PropertyGroup>
 
   <ItemGroup>
@@ -46,9 +44,6 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.13" />
   </ItemGroup>
   <PropertyGroup>
-    <NativeBridgeFile Condition="$([System.String]::Copy('$(NativeRuntimeIdentifier)').StartsWith('win-'))">fireuser_livekit.dll</NativeBridgeFile>
-    <NativeBridgeFile Condition="$([System.String]::Copy('$(NativeRuntimeIdentifier)').StartsWith('linux-'))">libfireuser_livekit.so</NativeBridgeFile>
-    <NativeBridgeFile Condition="$([System.String]::Copy('$(NativeRuntimeIdentifier)').StartsWith('osx-'))">libfireuser_livekit.dylib</NativeBridgeFile>
     <NativeToolchain Condition="'$(NativeToolchain)' == ''">Auto</NativeToolchain>
     <PowerShellExe Condition="'$(PowerShellExe)' == '' and '$(OS)' == 'Windows_NT' and Exists('$(ProgramW6432)\PowerShell\7\pwsh.exe')">$(ProgramW6432)\PowerShell\7\pwsh.exe</PowerShellExe>
     <PowerShellExe Condition="'$(PowerShellExe)' == '' and '$(OS)' == 'Windows_NT' and Exists('$(ProgramFiles)\PowerShell\7\pwsh.exe')">$(ProgramFiles)\PowerShell\7\pwsh.exe</PowerShellExe>
@@ -63,13 +58,24 @@
     <NativeSdkArgument Condition="'$(LiveKitSdkPath)' != ''">--sdk &quot;$(LiveKitSdkPath)&quot;</NativeSdkArgument>
     <PythonExe Condition="'$(PythonExe)' == ''">python3</PythonExe>
   </PropertyGroup>
+  <!-- The SDK can import the publish profile after the project property groups. -->
+  <Target Name="ResolveNativeRuntimeIdentifier">
+    <PropertyGroup>
+      <NativeRuntimeIdentifier Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</NativeRuntimeIdentifier>
+      <NativeRuntimeIdentifier Condition="'$(NativeRuntimeIdentifier)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</NativeRuntimeIdentifier>
+    </PropertyGroup>
+    <Error Condition="'$(RuntimeIdentifier)' != '' and '$(NativeRuntimeIdentifier)' != '$(RuntimeIdentifier)'"
+           Text="The native runtime '$(NativeRuntimeIdentifier)' must match the requested runtime '$(RuntimeIdentifier)'." />
+    <Error Condition="'$(NativeRuntimeIdentifier)' != '$(NETCoreSdkPortableRuntimeIdentifier)'"
+           Text="Fire User must build native components on the target OS and architecture. The requested runtime is '$(NativeRuntimeIdentifier)', but this .NET SDK runs on '$(NETCoreSdkPortableRuntimeIdentifier)'." />
+  </Target>
   <!-- Always validate the native build environment, even when copied artifacts
        are newer than sources. CMake handles compilation incrementally. -->
-  <Target Name="BuildNativeBridge" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+  <Target Name="BuildNativeBridge" BeforeTargets="PrepareForBuild" DependsOnTargets="ResolveNativeRuntimeIdentifier" Condition="'$(DesignTimeBuild)' != 'true'">
     <Exec Condition="'$(OS)' == 'Windows_NT'" EnvironmentVariables="$(_NativePowerShellEnvironment)" Command="&quot;$(PowerShellExe)&quot; -NoProfile -File &quot;$(MSBuildProjectDirectory)/scripts/build-native.ps1&quot; -RuntimeIdentifier $(NativeRuntimeIdentifier) -Toolchain $(NativeToolchain) $(NativeWindowsSdkArgument)" />
     <Exec Condition="'$(OS)' != 'Windows_NT'" Command="&quot;$(PythonExe)&quot; &quot;$(MSBuildProjectDirectory)/scripts/build-native.py&quot; --rid $(NativeRuntimeIdentifier) $(NativeSdkArgument)" />
   </Target>
-  <Target Name="PrepareMediaRuntime" BeforeTargets="AssignTargetPaths" Condition="'$(DesignTimeBuild)' != 'true'">
+  <Target Name="PrepareMediaRuntime" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveNativeRuntimeIdentifier" Condition="'$(DesignTimeBuild)' != 'true'">
     <Exec Condition="'$(OS)' == 'Windows_NT'" EnvironmentVariables="$(_NativePowerShellEnvironment)" Command="&quot;$(PowerShellExe)&quot; -NoProfile -File &quot;$(MSBuildProjectDirectory)/scripts/setup-media.ps1&quot; -RuntimeIdentifier $(NativeRuntimeIdentifier)" />
     <Exec Condition="'$(OS)' != 'Windows_NT'" Command="&quot;$(PythonExe)&quot; &quot;$(MSBuildProjectDirectory)/scripts/build-native.py&quot; --rid $(NativeRuntimeIdentifier) --media-only" />
     <ItemGroup>

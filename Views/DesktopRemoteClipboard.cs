@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
@@ -16,6 +17,7 @@ namespace UserIdentityDesktop.Views;
 
 internal sealed class DesktopRemoteClipboard : IRemoteClipboard
 {
+    private static readonly DataFormat<byte[]> GnomeFiles = DataFormat.CreateBytesPlatformFormat("x-special/gnome-copied-files");
     public bool SupportsDeferredFiles => true;
 
     public async Task WriteDeferredFilesAsync(int count, Func<Task<RemoteClipboardContent>> fetch, CancellationToken ct) =>
@@ -41,7 +43,7 @@ internal sealed class DesktopRemoteClipboard : IRemoteClipboard
 
     private sealed class DeferredTransfer(int count, Lazy<Task<IStorageItem?[]>> pending) : IAsyncDataTransfer
     {
-        public IReadOnlyList<DataFormat> Formats => [DataFormat.File];
+        public IReadOnlyList<DataFormat> Formats => OperatingSystem.IsLinux() ? [DataFormat.File, GnomeFiles] : [DataFormat.File];
         public IReadOnlyList<IAsyncDataTransferItem> Items { get; } =
             Enumerable.Range(0, count).Select(index => (IAsyncDataTransferItem)new DeferredItem(index, pending)).ToArray();
         public void Dispose() { }
@@ -49,11 +51,15 @@ internal sealed class DesktopRemoteClipboard : IRemoteClipboard
 
     private sealed class DeferredItem(int index, Lazy<Task<IStorageItem?[]>> pending) : IAsyncDataTransferItem
     {
-        public IReadOnlyList<DataFormat> Formats => [DataFormat.File];
+        public IReadOnlyList<DataFormat> Formats => index == 0 && OperatingSystem.IsLinux() ? [DataFormat.File, GnomeFiles] : [DataFormat.File];
         public async Task<object?> TryGetRawAsync(DataFormat format)
         {
-            if (format != DataFormat.File) return null;
-            try { return (await pending.Value.ConfigureAwait(false))[index]; }
+            if (!Formats.Contains(format)) return null;
+            try
+            {
+                var files = await pending.Value.ConfigureAwait(false);
+                return format == DataFormat.File ? files[index] : EncodeGnomeFiles(files.OfType<IStorageItem>().Select(item => item.Path));
+            }
             catch (Exception ex) when (ex is OperationCanceledException or TimeoutException or System.IO.IOException
                 or InvalidOperationException)
             { return null; }
@@ -81,6 +87,8 @@ internal sealed class DesktopRemoteClipboard : IRemoteClipboard
             return new RemoteClipboardContent(null, Array.Empty<string>(), IsDeferredRemoteFiles: true);
         var files = await clipboard.TryGetFilesAsync();
         var paths = files?.Select(x => x.TryGetLocalPath()).Where(x => x != null).Cast<string>().ToArray() ?? Array.Empty<string>();
+        if (paths.Length == 0 && OperatingSystem.IsLinux() && await clipboard.TryGetValueAsync(GnomeFiles) is { } gnomeFiles)
+            paths = DecodeGnomeFiles(gnomeFiles);
         return new RemoteClipboardContent(paths.Length == 0 ? await clipboard.TryGetTextAsync() : null, paths);
     });
     public async Task WriteAsync(RemoteClipboardContent content, CancellationToken ct) => await Dispatcher.UIThread.InvokeAsync(async () =>
@@ -97,6 +105,27 @@ internal sealed class DesktopRemoteClipboard : IRemoteClipboard
             if (item == null) throw new InvalidOperationException("A received clipboard item is no longer available.");
             files.Add(item);
         }
-        ct.ThrowIfCancellationRequested(); await clipboard.SetFilesAsync(files);
+        ct.ThrowIfCancellationRequested();
+        if (!OperatingSystem.IsLinux()) { await clipboard.SetFilesAsync(files); return; }
+
+        var data = new DataTransfer();
+        for (var i = 0; i < files.Count; i++)
+        {
+            var item = DataTransferItem.Create(DataFormat.File, files[i]);
+            if (i == 0) item.Set(GnomeFiles, EncodeGnomeFiles(files.Select(file => file.Path)));
+            data.Add(item);
+        }
+        await clipboard.SetDataAsync(data);
     });
+
+    internal static byte[] EncodeGnomeFiles(IEnumerable<Uri> files) =>
+        Encoding.UTF8.GetBytes("copy\n" + string.Join('\n', files.Select(uri => uri.AbsoluteUri)));
+
+    internal static string[] DecodeGnomeFiles(byte[] data)
+    {
+        var lines = Encoding.UTF8.GetString(data).TrimEnd('\0').Split('\n', StringSplitOptions.TrimEntries);
+        if (lines[0] is not ("copy" or "cut")) return [];
+        return lines.Skip(1).Select(line => Uri.TryCreate(line, UriKind.Absolute, out var uri) && uri.IsFile && uri.IsLoopback ? uri.LocalPath : null)
+            .OfType<string>().ToArray();
+    }
 }

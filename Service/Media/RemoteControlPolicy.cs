@@ -205,14 +205,15 @@ public sealed class RemoteControlPolicy(TimeProvider? clock = null)
         if (devices.ShareSource is not {} source) return string.IsNullOrWhiteSpace(devices.Screen);
         return source.Kind == ScreenShareKind.Screen && source.Backend is ScreenCaptureBackend.Windows or ScreenCaptureBackend.X11 or ScreenCaptureBackend.MacOS && source.X == 0 && source.Y == 0 && source.Width == width && source.Height == height;
     }
-    public static bool TryMapScreenPoint(double x, double y, int width, int height, out double screenX, out double screenY)
+    public static bool TryMapScreenPoint(double x, double y, double width, double height, out double screenX, out double screenY)
     {
         screenX = screenY = 0;
-        if (width <= 0 || height <= 0 || !double.IsFinite(x) || !double.IsFinite(y)) return false;
-        var scale = Math.Min(960d / width, 540d / height);
-        var contentWidth = width * scale; var contentHeight = height * scale;
-        screenX = (x * 960 - (960 - contentWidth) / 2) / contentWidth;
-        screenY = (y * 540 - (540 - contentHeight) / 2) / contentHeight;
+        if (width <= 0 || height <= 0 || !double.IsFinite(width) || !double.IsFinite(height) || !double.IsFinite(x) || !double.IsFinite(y)) return false;
+        var scale = Math.Min(FfmpegVideoCapture.Width / width, FfmpegVideoCapture.Height / height);
+        var contentWidth = width * scale;
+        var contentHeight = height * scale;
+        screenX = .5 + (x - .5) * FfmpegVideoCapture.Width / contentWidth;
+        screenY = .5 + (y - .5) * FfmpegVideoCapture.Height / contentHeight;
         return screenX is >= 0 and <= 1 && screenY is >= 0 and <= 1;
     }
 }

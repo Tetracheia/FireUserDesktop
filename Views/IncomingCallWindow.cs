@@ -2,8 +2,6 @@ using System;
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Layout;
-using Avalonia.Media;
 using UserIdentityDesktop.ViewModels;
 
 namespace UserIdentityDesktop.Views;
@@ -23,17 +21,16 @@ public sealed partial class IncomingCallWindow : Window
         {
             if (vm.Incoming?.CallId != callId) { Close(); return; }
             answer.IsEnabled = decline.IsEnabled = false;
-            answer.Content = "Connecting…";
             CallAlertError.Text = "Connecting to the call. Please wait…"; CallAlertError.IsVisible = true;
             await vm.AcceptCommand.ExecuteAsync(null);
-            if (vm.Incoming?.CallId == callId) { answer.IsEnabled = decline.IsEnabled = true; answer.Content = "Answer"; CallAlertError.Text = vm.Feedback; CallAlertError.IsVisible = !string.IsNullOrWhiteSpace(vm.Feedback); }
+            if (vm.Incoming?.CallId == callId) { answer.IsEnabled = decline.IsEnabled = true; CallAlertError.Text = vm.Feedback; CallAlertError.IsVisible = !string.IsNullOrWhiteSpace(vm.Feedback); }
         };
         decline.Click += async (_, _) => { if (vm.Incoming?.CallId == callId) await vm.DeclineCommand.ExecuteAsync(null); };
         void PlaceAlert()
         {
             var screen = owner?.Screens.ScreenFromWindow(owner) ?? Screens.Primary;
             if (screen != null)
-                Position = RightCenter(screen.WorkingArea, Bounds.Width > 0 ? Bounds.Width : Width, Bounds.Height > 0 ? Bounds.Height : Height, screen.Scaling);
+                Position = RightCenter(screen.WorkingArea, Bounds.Width > 0 ? Bounds.Width : Width, Bounds.Height > 0 ? Bounds.Height : 154, screen.Scaling);
         }
         PlaceAlert();
         Opened += (_, _) => PlaceAlert(); SizeChanged += (_, _) => PlaceAlert();

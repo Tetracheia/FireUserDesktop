@@ -13,8 +13,8 @@ An invalid legacy origin falls back to the existing HTTPS default, with no resto
 
 ## Linux window backend
 
-- **FR-DESK-DISPLAY-001** Linux prefers native Wayland. On Plasma, use a
-  reachable XWayland display so floating cards can appear at the screen's
-  right edge without a taskbar entry. Use X11 when Wayland cannot initialize
-  or when the operator sets `FIREUSER_FORCE_X11=1`. Keep screen sharing and
-  input on their existing session-specific permission paths.
+- **FR-DESK-DISPLAY-001** In a Linux Wayland session, use XWayland for app
+  windows when reachable so floating cards can appear at the screen's right
+  edge without a taskbar entry. Use native Wayland when it is the only
+  available backend, or X11 when the operator sets `FIREUSER_FORCE_X11=1`.
+  Keep screen sharing and input on their existing session-specific permission paths.

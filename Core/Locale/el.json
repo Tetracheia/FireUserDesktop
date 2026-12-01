@@ -1,6 +1,10 @@
 {
   "locale": "el",
   "messages": {
+    "The desktop stopped accepting remote input. Your screen is still shared. Restart sharing to allow control again.": "Η επιφάνεια εργασίας σταμάτησε να δέχεται απομακρυσμένη είσοδο. Η κοινή χρήση της οθόνης συνεχίζεται. Ξεκινήστε ξανά την κοινή χρήση για να επιτρέψετε πάλι τον έλεγχο.",
+    "Copy from remote computer": "Αντιγραφή από τον απομακρυσμένο υπολογιστή",
+    "Paste to remote computer": "Επικόλληση στον απομακρυσμένο υπολογιστή",
+    "Open remote context menu": "Άνοιγμα μενού περιβάλλοντος στον απομακρυσμένο υπολογιστή",
     "Pin sidebar": "Καρφίτσωμα πλαϊνής στήλης",
     "Remote files copied. Paste them to start the transfer.": "Τα απομακρυσμένα αρχεία αντιγράφηκαν. Επικολλήστε τα για να ξεκινήσει η μεταφορά.",
     "Unpin sidebar": "Ξεκαρφίτσωμα πλαϊνής στήλης",

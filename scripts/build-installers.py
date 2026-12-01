@@ -170,6 +170,7 @@ gtk-update-icon-cache -q -t /usr/share/icons/hicolor >/dev/null 2>&1 || :
         metadata += [f'depend = {dependency}' for dependency in ARCH_DEPS]
         metadata += ['optdepend = gst-plugin-pipewire: Wayland screen sharing',
                      'optdepend = gst-plugins-good: Additional capture backends',
+                     'optdepend = gnome-shell-extension-appindicator: Tray icon in GNOME Shell',
                      'optdepend = noto-fonts-emoji: Color emoji in chat']
         (stage / '.PKGINFO').write_text('\n'.join(metadata) + '\n')
         # pacman expects .PKGINFO at the archive root, without a './' prefix.

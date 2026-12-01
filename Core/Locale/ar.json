@@ -1,6 +1,10 @@
 {
   "locale": "ar",
   "messages": {
+    "The desktop stopped accepting remote input. Your screen is still shared. Restart sharing to allow control again.": "توقف سطح المكتب عن قبول الإدخال عن بُعد. ما زالت شاشتك قيد المشاركة. أعد بدء المشاركة للسماح بالتحكم مجددًا.",
+    "Copy from remote computer": "نسخ من الكمبيوتر البعيد",
+    "Paste to remote computer": "لصق على الكمبيوتر البعيد",
+    "Open remote context menu": "فتح قائمة السياق على الكمبيوتر البعيد",
     "Pin sidebar": "تثبيت الشريط الجانبي",
     "Remote files copied. Paste them to start the transfer.": "تم نسخ الملفات البعيدة. الصقها لبدء النقل.",
     "Unpin sidebar": "إلغاء تثبيت الشريط الجانبي",

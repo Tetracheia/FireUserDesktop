@@ -7,6 +7,8 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Input;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
+using UserIdentityDesktop.Core.Locale;
 using UserIdentityDesktop.Core.Models;
 
 namespace UserIdentityDesktop.Views;
@@ -26,8 +28,13 @@ public sealed class NativeVideoView : Control
     private bool releasingPointer;
     private bool inputSuspended;
     private Point? lastLinuxPosition;
+    private bool openingControlMenu;
     // Stop locally before the asynchronous revoke can wait on transport or OS input.
-    internal void SuspendRemoteInput() => inputSuspended = true;
+    internal void SuspendRemoteInput()
+    {
+        inputSuspended = true;
+        ContextMenu?.Close();
+    }
     public NativeVideoView()
     {
         Focusable = true; ClipToBounds = true;
@@ -39,7 +46,9 @@ public sealed class NativeVideoView : Control
     {
         FrameProperty.Changed.AddClassHandler<NativeVideoView>((view, _) => view.UpdateFrame());
         RemoteControlEnabledProperty.Changed.AddClassHandler<NativeVideoView>((view, _) =>
-        { if (!view.RemoteControlEnabled) { view.inputSuspended=false; view.lastLinuxPosition=null; } });
+        { if (!view.RemoteControlEnabled) { view.inputSuspended=false; view.lastLinuxPosition=null; view.ContextMenu?.Close(); } });
+        RemoteInputActiveProperty.Changed.AddClassHandler<NativeVideoView>((view, _) =>
+        { if (!view.RemoteInputActive) view.ContextMenu?.Close(); });
     }
     private void UpdateFrame() { frameDirty = true; if (Frame == null) { bitmap?.Dispose(); bitmap = null; } InvalidateVisual(); }
     private void CopyFrame()
@@ -64,9 +73,12 @@ public sealed class NativeVideoView : Control
         base.Render(context);
         if (frameDirty) { frameDirty = false; CopyFrame(); }
         if (bitmap == null) return;
-        var scale = Math.Min(Bounds.Width / bitmap.Size.Width, Bounds.Height / bitmap.Size.Height);
-        var size = bitmap.Size * scale;
-        context.DrawImage(bitmap, new Rect(bitmap.Size), new Rect((Bounds.Width - size.Width) / 2, (Bounds.Height - size.Height) / 2, size.Width, size.Height));
+        context.DrawImage(bitmap, new Rect(bitmap.Size), VideoRect(Bounds.Size, bitmap.Size));
+    }
+    private static Rect VideoRect(Size viewport, Size image)
+    {
+        var size = image * Math.Min(viewport.Width / image.Width, viewport.Height / image.Height);
+        return new Rect((viewport.Width - size.Width) / 2, (viewport.Height - size.Height) / 2, size.Width, size.Height);
     }
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -80,16 +92,18 @@ public sealed class NativeVideoView : Control
     }
     private bool Position(Point position, out double x, out double y)
     {
-        x = y = 0; if (bitmap == null) return false;
-        var scale = Math.Min(Bounds.Width / bitmap.Size.Width, Bounds.Height / bitmap.Size.Height);
-        var width = bitmap.Size.Width * scale; var height = bitmap.Size.Height * scale;
-        x = (position.X - (Bounds.Width - width) / 2) / width; y = (position.Y - (Bounds.Height - height) / 2) / height;
+        x = y = 0;
+        if (bitmap == null || Frame == null || Bounds.Width <= 0 || Bounds.Height <= 0 ||
+            bitmap.PixelSize != new PixelSize(Frame.Width, Frame.Height)) return false;
+        var area = VideoRect(Bounds.Size, bitmap.Size);
+        x = (position.X - area.X) / area.Width;
+        y = (position.Y - area.Y) / area.Height;
         return x is >= 0 and <= 1 && y is >= 0 and <= 1;
     }
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (!RemoteControlEnabled || !RemoteInputActive || inputSuspended || Environment.TickCount64 - lastMove < (OperatingSystem.IsLinux()?16:8) || !Position(e.GetPosition(this), out var x, out var y)) return;
+        if (!RemoteControlEnabled || !RemoteInputActive || inputSuspended || ContextMenu?.IsOpen == true || Environment.TickCount64 - lastMove < (OperatingSystem.IsLinux()?16:8) || !Position(e.GetPosition(this), out var x, out var y)) return;
         if (OperatingSystem.IsLinux())
         {
             // VM mouse integration can echo an absolute warp back to the viewer.
@@ -104,8 +118,14 @@ public sealed class NativeVideoView : Control
     {
         base.OnPointerPressed(e);
         if (!RemoteControlEnabled || !Position(e.GetPosition(this), out var x, out var y)) return;
-        Focus(); e.Pointer.Capture(this); Send(0, x, y);
         var kind = e.GetCurrentPoint(this).Properties.PointerUpdateKind;
+        Focus(); e.Pointer.Capture(this);
+        if (kind == PointerUpdateKind.RightButtonPressed && RemoteInputActive && !inputSuspended)
+        {
+            openingControlMenu = true;
+            e.Handled = true;
+            return;
+        }
         Send(1, x,y,code: ButtonCode(kind), down: true,positioned:true); e.Handled = true;
     }
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -113,8 +133,33 @@ public sealed class NativeVideoView : Control
         base.OnPointerReleased(e); if (!RemoteControlEnabled) return;
         var kind = e.GetCurrentPoint(this).Properties.PointerUpdateKind;
         var positioned=Position(e.GetPosition(this),out var x,out var y);
-        Send(1,positioned?x:0,positioned?y:0,code: ButtonCode(kind), down: false,positioned:positioned);
+        var showMenu = openingControlMenu && kind == PointerUpdateKind.RightButtonReleased;
+        if (showMenu) openingControlMenu = false;
+        else Send(1,positioned?x:0,positioned?y:0,code: ButtonCode(kind), down: false,positioned:positioned);
         releasingPointer=true;try{e.Pointer.Capture(null);}finally{releasingPointer=false;}e.Handled = true;
+        if (showMenu && positioned && RemoteInputActive && !inputSuspended) OpenControlMenu(x, y);
+    }
+    private void OpenControlMenu(double x, double y)
+    {
+        var identity = Frame?.Identity;
+        var menu = new ContextMenu();
+        void AddAction(string label, Action action)
+        {
+            menu.Items.Add(new MenuItem { Header = LocaleCatalog.Text(label), Command = new RelayCommand(() =>
+            {
+                if (identity != Frame?.Identity || !RemoteControlEnabled || !RemoteInputActive || inputSuspended) return;
+                action();
+            }) });
+        }
+        AddAction("Copy from remote computer", () => Send(4));
+        AddAction("Paste to remote computer", () => Send(5));
+        menu.Items.Add(new Separator());
+        AddAction("Open remote context menu", () =>
+        {
+            Send(1, x, y, code: 2, down: true, positioned: true);
+            Send(1, x, y, code: 2, positioned: true);
+        });
+        MessageMenus.Open(this, menu, atPointer: true);
     }
     private static int ButtonCode(PointerUpdateKind kind)=>kind switch
     {
@@ -146,7 +191,7 @@ public sealed class NativeVideoView : Control
         e.Handled=true;
     }
     protected override void OnLostFocus(FocusChangedEventArgs e) { Send(3); base.OnLostFocus(e); }
-    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e) { if(!releasingPointer)Send(3); base.OnPointerCaptureLost(e); }
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e) { if(!releasingPointer){openingControlMenu=false;Send(3);} base.OnPointerCaptureLost(e); }
     protected override void OnKeyDown(KeyEventArgs e) { if(RemoteControlEnabled&&!e.Handled)ForwardKeyEvent(e,true);base.OnKeyDown(e); }
     internal void ForwardKey(int code, bool down, bool ctrl)
     {

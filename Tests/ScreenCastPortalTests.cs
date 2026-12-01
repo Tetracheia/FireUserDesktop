@@ -21,6 +21,8 @@ public sealed class ScreenCastPortalTests
         public uint DeviceTypes {get;private set;}
         public uint GrantedDevices {get;set;}=3;
         public bool Geometry {get;set;}=true;
+        public bool RejectPointerMotion { get; set; }
+        public int? RejectKeyRelease { get; set; }
         public uint SourceType {get;set;}=1;
         public string? StartInterface {get;private set;}
         public ConcurrentQueue<(string Method,int Code,uint State)> Inputs {get;}=new();
@@ -60,12 +62,19 @@ public sealed class ScreenCastPortalTests
                 using var reply = context.CreateReplyWriter("h"); reply.WriteHandle(remote); context.Reply(reply.CreateMessage()); return default;
             }
             if(member is "NotifyKeyboardKeycode" or "NotifyPointerButton") {
-                reader.ReadObjectPath();reader.ReadDictionaryOfStringToVariantValue();Inputs.Enqueue((member,reader.ReadInt32(),reader.ReadUInt32()));using var reply=context.CreateReplyWriter(null);context.Reply(reply.CreateMessage());return default;
+                reader.ReadObjectPath();reader.ReadDictionaryOfStringToVariantValue();
+                var code = reader.ReadInt32(); var state = reader.ReadUInt32();
+                Inputs.Enqueue((member, code, state));
+                if (member == "NotifyKeyboardKeycode" && state == 0 && code == RejectKeyRelease)
+                { context.ReplyError("org.freedesktop.DBus.Error.Failed", "Synthetic release rejection"); return default; }
+                using var reply=context.CreateReplyWriter(null);context.Reply(reply.CreateMessage());return default;
             }
             if(member=="NotifyPointerAxis") {
                 reader.ReadObjectPath();var axisOptions=reader.ReadDictionaryOfStringToVariantValue();Axes.Enqueue((reader.ReadDouble(),reader.ReadDouble(),axisOptions["finish"].GetBool()));using var reply=context.CreateReplyWriter(null);context.Reply(reply.CreateMessage());return default;
             }
             if(member=="NotifyPointerMotionAbsolute") {
+                if (RejectPointerMotion)
+                { context.ReplyError("org.freedesktop.DBus.Error.Failed", "Synthetic pointer rejection"); return default; }
                 reader.ReadObjectPath();reader.ReadDictionaryOfStringToVariantValue();Points.Enqueue((reader.ReadUInt32(),reader.ReadDouble(),reader.ReadDouble()));using var reply=context.CreateReplyWriter(null);context.Reply(reply.CreateMessage());return default;
             }
             if (member != "CreateSession") reader.ReadObjectPath();
@@ -148,7 +157,7 @@ public sealed class ScreenCastPortalTests
     public async Task RemoteDesktopSessionScopesInputToApprovedStreamAndReleasesOnRevoke()
     {
         using var server=await FakePortal.Create();using var ct=new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        await using var portal=await ScreenCastPortal.OpenAsync(ScreenShareKind.Screen,ct.Token,server.Address,remoteControl:true);
+        await using var portal=await ScreenCastPortal.OpenAsync(ScreenShareKind.Screen,ct.Token,server.Address,remoteControl:true,currentDesktop:"KDE");
         Assert.Equal(3u,server.DeviceTypes);Assert.Equal(1u,server.Types);Assert.False(server.Multiple);Assert.False(server.Persist);
         Assert.Equal("org.freedesktop.portal.RemoteDesktop",server.StartInterface);Assert.True(portal.CanControl);
         var grant=portal.EnableInput();
@@ -169,6 +178,72 @@ public sealed class ScreenCastPortalTests
         Assert.True(await portal.ApplyInputAsync(new("peer",2,Code:5,Down:true),renewed));
         Assert.DoesNotContain(server.Inputs,x=>x.Code==48&&x.State==0u);
         await portal.DisposeAsync();Assert.Contains(("NotifyKeyboardKeycode",48,0u),server.Inputs);
+    }
+    [Theory]
+    [InlineData("ubuntu:GNOME", 639.75, 1199.25)]
+    [InlineData("KDE", 479.75, 809.25)]
+    public async Task CaptureAspectAndPortalPointerUnitsAreIndependent(string desktop, double expectedX, double expectedY)
+    {
+        using var server = await FakePortal.Create();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await using var portal = await ScreenCastPortal.OpenAsync(ScreenShareKind.Screen, timeout.Token,
+            server.Address, remoteControl: true, currentDesktop: desktop);
+        portal.SetCaptureGeometry(2560, 1600, 1);
+        Assert.False(portal.TryMapFramePoint(.04, .75, out _, out _));
+        Assert.True(portal.TryMapFramePoint(.275, .75, out var x, out var y));
+        Assert.Equal(.25, x, 8);
+        Assert.Equal(.75, y, 8);
+        var grant = portal.EnableInput();
+        Assert.True(await portal.ApplyInputAsync(new("peer", 0, x, y), grant));
+        var point = Assert.Single(server.Points);
+        Assert.Equal(42u, point.Stream);
+        Assert.Equal(expectedX, point.X, 8);
+        Assert.Equal(expectedY, point.Y, 8);
+    }
+    [Fact]
+    public async Task RejectedPortalPointerDisablesControlAndKeepsTheCaptureOpen()
+    {
+        using var server = await FakePortal.Create();
+        server.RejectPointerMotion = true;
+        await using var portal = await ScreenCastPortal.OpenAsync(ScreenShareKind.Screen, TestContext.Current.CancellationToken,
+            server.Address, remoteControl: true, currentDesktop: "GNOME");
+        portal.SetCaptureGeometry(1920, 1080, 1);
+        var failures = 0;
+        portal.InputFailed += () => failures++;
+        var grant = portal.EnableInput();
+        var capture = portal.Remote!;
+
+        await Assert.ThrowsAsync<DBusErrorReplyException>(() => portal.ApplyInputAsync(new("peer", 0, .5, .5), grant));
+        await portal.ReleaseInputAsync();
+
+        Assert.Equal(1, failures);
+        Assert.False(portal.CanControl);
+        Assert.False(portal.Closed);
+        Assert.False(capture.IsClosed);
+        Assert.DoesNotContain("Close", server.Methods);
+        Assert.False(await portal.ApplyInputAsync(new("peer", 2, Code: 4, Down: true), grant));
+        Assert.Empty(server.Inputs);
+        await portal.DisposeAsync();
+        Assert.Contains("Close", server.Methods);
+        Assert.True(capture.IsClosed);
+    }
+    [Fact]
+    public async Task RejectedKeyReleaseStillReleasesMouseAndKeepsTheCaptureOpen()
+    {
+        using var server = await FakePortal.Create();
+        await using var portal = await ScreenCastPortal.OpenAsync(ScreenShareKind.Screen, TestContext.Current.CancellationToken,
+            server.Address, remoteControl: true);
+        var grant = portal.EnableInput();
+        Assert.True(await portal.ApplyInputAsync(new("peer", 2, Code: 4, Down: true), grant));
+        Assert.True(await portal.ApplyInputAsync(new("peer", 1, Code: 2, Down: true), grant));
+        server.RejectKeyRelease = 30;
+
+        await portal.ReleaseInputAsync();
+
+        Assert.Contains(("NotifyPointerButton", 0x111, 0u), server.Inputs);
+        Assert.False(portal.CanControl);
+        Assert.False(portal.Closed);
+        Assert.DoesNotContain("Close", server.Methods);
     }
     [Theory]
     [InlineData(1u,true,1u)] [InlineData(3u,false,1u)] [InlineData(3u,true,2u)]

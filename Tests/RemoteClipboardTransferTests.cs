@@ -8,6 +8,16 @@ namespace UserIdentityDesktop.Tests;
 
 public sealed class RemoteClipboardTransferTests
 {
+    [Fact]
+    public void GnomeClipboardUsesCopyUrisAndIgnoresNonLocalFiles()
+    {
+        var encoded = UserIdentityDesktop.Views.DesktopRemoteClipboard.EncodeGnomeFiles(
+            [new Uri("file:///tmp/First%20file"), new Uri("file:///tmp/%CE%94")]);
+        Assert.Equal("copy\nfile:///tmp/First%20file\nfile:///tmp/%CE%94", System.Text.Encoding.UTF8.GetString(encoded));
+        var selection = System.Text.Encoding.UTF8.GetBytes("cut\nhttps://example.com/a\nfile://other-host/a\nfile:///tmp/First%20file\nfile:///tmp/%CE%94");
+        Assert.Equal(new[] { new Uri("file:///tmp/First%20file").LocalPath, new Uri("file:///tmp/%CE%94").LocalPath },
+            UserIdentityDesktop.Views.DesktopRemoteClipboard.DecodeGnomeFiles(selection));
+    }
     private static Task Deliver(RemoteClipboardTransfer target,RemoteClipboardMessage message)
     {
         var packet=new RemotePacket("clipboard",Scope:new string('a',32),Grant:new string('b',32),Clipboard:message);

@@ -1,5 +1,7 @@
+using System;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using UserIdentityDesktop.Service;
 using UserIdentityDesktop.ViewModels;
 
 namespace UserIdentityDesktop.Views;
@@ -7,6 +9,7 @@ namespace UserIdentityDesktop.Views;
 public partial class MainWindow : Window
 {
     public bool AllowClose { get; set; }
+    private int trayRequest;
 
     public MainWindow()
     {
@@ -16,6 +19,7 @@ public partial class MainWindow : Window
 
     public void ShowFromTray()
     {
+        trayRequest++;
         Show();
         WindowState = WindowState.Normal;
         Activate();
@@ -29,12 +33,16 @@ public partial class MainWindow : Window
 
     internal static bool HidesOnClose(bool allowClose, WindowCloseReason reason) => !allowClose && reason is WindowCloseReason.WindowClosing or WindowCloseReason.Undefined;
 
-    private void OnClosing(object? sender, WindowClosingEventArgs e)
+    private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
-        if (HidesOnClose(AllowClose, e.CloseReason))
-        {
-            e.Cancel = true;
-            Hide();
-        }
+        if (!HidesOnClose(AllowClose, e.CloseReason)) return;
+
+        e.Cancel = true;
+        var request = ++trayRequest;
+        var hasTray = !OperatingSystem.IsLinux() || await LinuxTray.HasStatusNotifierHostAsync();
+        if (AllowClose || request != trayRequest) return;
+
+        if (hasTray) Hide();
+        else WindowState = WindowState.Minimized;
     }
 }

@@ -48,6 +48,44 @@ public sealed class CallStageInteractionTests
         view.RemoteControlEnabled=false;view.ForwardKey(227,true,false);Assert.Equal(4,inputs.Count);
     }
     [AvaloniaFact]
+    public void PointerCoordinatesFollowTheVideoWhenTheCallWindowResizes()
+    {
+        var inputs = new List<RemoteInput>();
+        var video = new NativeVideoView
+        {
+            RemoteControlEnabled = true,
+            Frame = new("peer · screen · track", 16, 9, new byte[16 * 9 * 4]),
+            InputCommand = new CommunityToolkit.Mvvm.Input.RelayCommand<RemoteInput>(input => inputs.Add(input!)),
+        };
+        var window = new Window { Width = 400, Height = 400, Content = video };
+        window.Show();
+        try
+        {
+            void CheckPoint(Point bar, Point content)
+            {
+                Dispatcher.UIThread.RunJobs();
+                using var frame = window.CaptureRenderedFrame();
+                Assert.NotNull(frame);
+                inputs.Clear();
+                window.MouseDown(bar, MouseButton.Left);
+                window.MouseUp(bar, MouseButton.Left);
+                Assert.DoesNotContain(inputs, input => input.Kind == 1 && input.Down);
+                window.MouseDown(content, MouseButton.Left);
+                window.MouseUp(content, MouseButton.Left);
+                var press = Assert.Single(inputs, input => input.Kind == 1 && input.Down);
+                Assert.True(press.PositionIncluded);
+                Assert.Equal(.25, press.X, 2);
+                Assert.Equal(.75, press.Y, 2);
+            }
+
+            CheckPoint(new Point(100, 40), new Point(100, 256));
+            window.Width = 600;
+            window.Height = 300;
+            CheckPoint(new Point(12, 200), new Point(167, 225));
+        }
+        finally { window.Close(); }
+    }
+    [AvaloniaFact]
     public async Task IncomingControlRequest_ShowsIndependentToast_AndApproveRejectAnswerExactRequester()
     {
         var (vm, media) = Create(); var window = new CallWindow { DataContext = vm }; window.Show();
@@ -253,8 +291,19 @@ public sealed class CallStageInteractionTests
         using (var rendered = window.CaptureRenderedFrame()) Assert.NotNull(rendered);
         var remotePoint = input.TranslatePoint(new Point(input.Bounds.Width / 2, input.Bounds.Height / 2), window)!.Value;
         window.MouseMove(remotePoint); window.MouseDown(remotePoint, MouseButton.Right); window.MouseUp(remotePoint, MouseButton.Right); Dispatcher.UIThread.RunJobs();
+        media.DidNotReceive().SendRemoteInput(Arg.Is<RemoteInput>(x => x.Kind == 1 && x.Code == 2));
+        var controlMenu = Assert.IsType<ContextMenu>(input.ContextMenu);
+        Assert.True(controlMenu.IsOpen);
+        var actions = controlMenu.Items.OfType<MenuItem>().ToArray();
+        Assert.Equal(new[] { "Copy from remote computer", "Paste to remote computer", "Open remote context menu" }, actions.Select(item => item.Header?.ToString()));
+        actions[0].Command!.Execute(null);
+        actions[1].Command!.Execute(null);
+        media.Received(1).SendRemoteInput(Arg.Is<RemoteInput>(x => x.Target == track && x.Kind == 4));
+        media.Received(1).SendRemoteInput(Arg.Is<RemoteInput>(x => x.Target == track && x.Kind == 5));
+        actions[2].Command!.Execute(null);
         media.Received().SendRemoteInput(Arg.Is<RemoteInput>(x => x.Target == track && x.Kind == 1 && x.Code == 2 && x.Down));
         media.Received().SendRemoteInput(Arg.Is<RemoteInput>(x => x.Target == track && x.Kind == 1 && x.Code == 2 && !x.Down));
+        controlMenu.Close(); input.Focus(); Dispatcher.UIThread.RunJobs();
         Assert.Null(window.FindControl<ContentControl>("FocusedStage")!.ContextMenu);
         input.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.A});media.Received().SendRemoteInput(Arg.Is<RemoteInput>(x=>x.Target==track&&x.Kind==2&&x.Code==4&&x.Down));
         media.RemoteControlChanged+=Raise.Event<Action<RemoteControlStatus>>(new RemoteControlStatus(new[]{peer},null,null,null));Dispatcher.UIThread.RunJobs();Assert.False(screen.CanControl);Assert.NotEqual(WindowState.FullScreen,window.WindowState);Assert.DoesNotContain("share-fullscreen",window.Classes);

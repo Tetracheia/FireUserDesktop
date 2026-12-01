@@ -31,11 +31,10 @@ public sealed class TransferToastWindow : Window
         CanResize=false; ShowInTaskbar=false; ShowActivated=false; Topmost=true;
         WindowDecorations=WindowDecorations.None; Background=Brushes.Transparent;
         TransparencyLevelHint=new[]{WindowTransparencyLevel.Transparent};
-        Card=new Border { Margin=new Thickness(8), CornerRadius=new CornerRadius(14), BorderThickness=new Thickness(1), BoxShadow=BoxShadows.Parse("0 4 16 0 #30000000"), ClipToBounds=true };
+        Card=new Border { Margin=new Thickness(8), Padding=new Thickness(14), CornerRadius=new CornerRadius(14), BorderThickness=new Thickness(1), BoxShadow=BoxShadows.Parse("0 4 16 0 #30000000"), ClipToBounds=true, Child=scroll };
         Card.Bind(Border.BackgroundProperty, this.GetResourceObservable("ForgeSurfaceCard"));
         Card.Bind(Border.BorderBrushProperty, this.GetResourceObservable("ForgeBorder"));
-        var edge=new Border { BorderThickness=new Thickness(4,0,0,0), CornerRadius=new CornerRadius(14), Padding=new Thickness(14), Child=scroll };
-        edge.Bind(Border.BorderBrushProperty,this.GetResourceObservable("ForgePrimary")); Card.Child=edge; Content=Card;
+        Content=Card;
     }
     internal void FitWorkingArea(double height) => scroll.MaxHeight=Math.Max(80, Math.Min(420, height-60));
     public void Update(IReadOnlyList<TransferSnapshot> snapshots)

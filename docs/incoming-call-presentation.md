@@ -6,14 +6,20 @@ Web users with Busy availability hear the existing ringtone while a compact rece
 
 The native desktop receiving window is vertically centered within the primary screen working area and inset from the right. Placement accounts for display scaling, working-area offsets and updated card height. Entry uses the shared Toast motion, sliding in from the right, and respects reduced motion. It stays non-activating and usable when the main app is minimized.
 
-The restored call and message cards are floating Fire User windows. On KDE
-Plasma, Fire User selects XWayland when it is available because Avalonia
-12.1.2's native Wayland window backend ignores position and taskbar hints.
+The call and notification cards are floating Fire User windows. In Linux
+Wayland sessions, Fire User selects a reachable XWayland display because
+Avalonia's native Wayland window backend cannot position these windows.
 On an X11 window backend the cards request their right-edge position before
 mapping, skip the taskbar, and request no focus. Where native Wayland is the
 only available backend, the compositor decides placement and taskbar entries.
+Wayland screen sharing continues to use the consent-based desktop portal.
 
-**UAT-DISPLAY-005**. On KDE Plasma with XWayland available, sign in with a
+GNOME Shell displays the tray icon when an AppIndicator host is enabled.
+On Arch, the optional `gnome-shell-extension-appindicator` package provides
+that host. Without a StatusNotifier host on Linux, closing the main window
+minimizes it so the application remains accessible from the desktop shell.
+
+**UAT-DISPLAY-005**. On KDE Plasma or GNOME with XWayland available, sign in with a
 synthetic account and close Fire User to the tray. With another application
 active, send the account a message and then place a call from a second test
 account. Verify both cards appear near the screen's right edge, the active app

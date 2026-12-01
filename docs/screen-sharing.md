@@ -4,11 +4,12 @@ On Windows, macOS and X11, Share screen opens an Avalonia picker with **Entire s
 
 ## Wayland (including Hyprland)
 
-Avalonia 12.1.2 tries the native Wayland window backend before X11. Use
-`FIREUSER_FORCE_X11=1` if you need XWayland for the app windows. A Wayland
-session still uses its portals for screen sharing and approved input if the
-windows use XWayland. Native Wayland windows use focused in-window keyboard
-events for controller input. Compositor-reserved shortcuts may stay local.
+Fire User uses a reachable XWayland display for app windows so floating cards
+can use screen coordinates. Native Wayland remains available when XWayland
+is unavailable. `FIREUSER_FORCE_X11=1` forces the X11 window backend. Wayland
+sessions still use their portals for screen sharing and approved input.
+Native Wayland windows use focused in-window keyboard events for controller
+input. Compositor-reserved shortcuts may stay local.
 
 Wayland bypasses the application picker and opens the compositor’s screen selection directly. If the compositor exposes only window sharing, that advertised type is used. Discovery checks `org.freedesktop.portal.ScreenCast.AvailableSourceTypes`. The system selection runs `CreateSession → SelectSources → Start → OpenPipeWireRemote`. `Start` opens the compositor's sharing dialog; Fire User does not implement or replace Hyprland/KDE/GNOME's permission UI. The portal receives one requested type and `multiple=false`, with no persistence or restore token. Cancellation closes the pending request and session. Session revocation stops capture.
 
@@ -71,6 +72,8 @@ Wayland monitor sharing always requests the combined system permission for captu
 
 Portal input uses the documented RemoteDesktop D-Bus Notify methods, with physical HID keys mapped to evdev codes, per-monitor absolute coordinates, and held-input tracking. Revocation, disconnect, grant expiry and stop-sharing reject stale input and release pressed keys/buttons. Sessions request no persistent permission or restore token. Desktop implementations must expose the RemoteDesktop portal for a monitor share to be ready for remote input. Window shares remain view-only.
 
+If a Wayland portal rejects or times out on an input method, Fire User revokes control for the share and attempts to release all held inputs. The capture stays viewable until the compositor closes the session, the capture fails, or the sharer stops it. Restart sharing and approve the system input permission to try control again.
+
 On the current Wayland session the user approved the system prompt and ran an isolated input probe: its own field received `fireuser`, and the portal accepted absolute pointer movement. No real mouse-button clicks were injected. Private D-Bus protocol tests verify button codes, permission masks, geometry, cancellation, stale-grant rejection and held-input release. This is evidence for this compositor; other Wayland implementations require their own RemoteDesktop portal support.
 
 API reference: https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.RemoteDesktop.html
@@ -103,6 +106,10 @@ The native client targets a healthy-network input budget of 50 ms. This is a tar
 System keys are captured while the foreground call owns an approved remote screen. Windows uses its low-level hook, Linux uses an asynchronous call-window XCB/XWayland grab, and macOS uses an Accessibility-authorized session event tap. Keyboard capture expires if the UI cannot renew its lease. Scrolling and side buttons use negotiated extended input. Ctrl+Alt+Escape is the local escape hatch; ordinary Escape/F11 go to the remote screen. OS secure sequences and compositor-reserved shortcuts remain governed by the OS. See [focused remote input](native-collaboration.md#focused-remote-input-104) for lifecycle and validation limits.
 
 Ctrl+C on an approved remote screen requests a copy of the remote selection. Windows waits for a private message-only clipboard notification, then reads the changed text or file/folder list. Ctrl+V sends the local clipboard to the host and pastes after verified receipt. Received remote content can be pasted locally through the usual OS clipboard. File/folder data is spooled and streamed with offsets, SHA-256 verification and a four-chunk acknowledgement window. Binary chunks are 8 KiB, keeping their JSON envelopes within the 15 KiB reliable budget; pointer packets stay under 1,300 bytes, per [LiveKit packet guidance](https://docs.livekit.io/transport/data/packets/). These are transport chunk limits, with no total file/folder/batch size cap.
+
+During an active control grant, right-click the shared image for **Copy from remote computer**, **Paste to remote computer**, and **Open remote context menu**. Select the remote content before copying, then use the destination application's ordinary **Paste** action on your computer. To paste the other way, copy locally, focus the destination on the shared computer, then choose **Paste to remote computer**. On Linux, file clipboard writes offer both the standard file list and the GNOME Files copy format.
+
+The call window maps input against the same fitted video rectangle it draws. The host removes the capture stream's padding before applying the position. For Wayland the padding comes from the negotiated PipeWire video geometry. The legacy GNOME pointer handler uses the stream's pixel dimensions, while the other portal implementations use the portal's logical coordinate space. Input remains scoped to the approved monitor.
 
 Clipboard traffic has a separate reliable topic and worker from pointer/key delivery. It requires the exact authenticated participant, scope, grant and live consent, including separate authorities during reciprocal control. The sharer's approval toast discloses clipboard/file access. There is no ambient clipboard mirroring or arbitrary remote filesystem lookup. Transfers support one active copy/paste per control direction; a paste during a copy waits for completion. Progress is visible in call feedback. A control grant ending cancels its transfers and cleans its private temporary staging; already pasted copies and clipboard text remain with their recipient. Symbolic links, traversal, alternate data streams and invalid portable filenames are rejected. Interrupted transfers must be copied again after reconnect or renewed approval; persistent clipboard resume is not implemented.
 

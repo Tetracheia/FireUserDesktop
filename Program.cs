@@ -78,7 +78,7 @@ sealed class Program
             .UsePlatformDetect()
             .With(new X11PlatformOptions { WmClass = ApplicationIdentity.LinuxDesktopId });
 
-        if (Environment.GetEnvironmentVariable("FIREUSER_FORCE_X11") != "1" && !UsePlasmaXWayland())
+        if (Environment.GetEnvironmentVariable("FIREUSER_FORCE_X11") != "1" && !CanPositionLinuxWindowsWithXWayland())
             builder.UseWaylandWithFallback();
 
         return builder
@@ -89,13 +89,13 @@ sealed class Program
             .LogToTrace();
     }
 
-    private static bool UsePlasmaXWayland()
+    private static bool CanPositionLinuxWindowsWithXWayland()
     {
-        // shortcut: native Wayland on Plasma needs position and taskbar support before using it for floating alerts.
+        // Floating alerts need screen coordinates and taskbar hints. Keep the
+        // Wayland session detection for media separate from the window backend.
         if (!OperatingSystem.IsLinux() ||
             string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DISPLAY")) ||
-            Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP")?.Split(':').Contains("KDE", StringComparer.OrdinalIgnoreCase) != true)
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DISPLAY")))
             return false;
 
         try

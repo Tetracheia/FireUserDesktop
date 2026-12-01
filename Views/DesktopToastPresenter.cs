@@ -38,7 +38,9 @@ public sealed class DesktopToastPresenter(Window owner, Func<bool> reducedMotion
                 transfers=new TransferToastWindow(reducedMotion()) { RequestedThemeVariant=owner.ActualThemeVariant };
                 transfers.CancelRequested+=tracker.Cancel;
                 transfers.SizeChanged+=(_,_)=>PositionAll();
-                transfers.Update(states);transfers.Show();
+                transfers.Update(states);
+                PositionAll();
+                transfers.Show();
                 var motion=new SurfaceMotion();
                 transfers.Closed+=(_,_)=>motion.Cancel();
                 _=motion.EnterAsync(transfers.Card,reducedMotion(),SurfaceMotionKind.Toast);
@@ -128,7 +130,9 @@ public sealed class DesktopToastPresenter(Window owner, Func<bool> reducedMotion
         var top = area.Y + Math.Max(16 * scale, (area.Height - heights.Sum() - Math.Max(0, heights.Length - 1) * gap) / 2);
         for (var i = 0; i < windows.Length; i++)
         {
-            windows[i].Position = new PixelPoint(area.Right - (int)(412 * scale), (int)top);
+            var width = windows[i].Bounds.Width > 0 ? windows[i].Bounds.Width : windows[i].Width;
+            var left = Math.Max(area.X, area.Right - (int)Math.Round((width + 16) * scale));
+            windows[i].Position = new PixelPoint(left, (int)top);
             top += heights[i] + gap;
         }
     }

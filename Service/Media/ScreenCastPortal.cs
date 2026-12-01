@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
@@ -38,7 +39,7 @@ internal sealed partial class ScreenCastPortal : IAsyncDisposable
         }
         return await connection.CallMethodAsync(request, (Message message, object? _) => message.GetBodyReader().ReadVariantValue().GetUInt32()).WaitAsync(ct);
     }
-    public static async Task<ScreenCastPortal> OpenAsync(ScreenShareKind kind, CancellationToken ct, string? busAddress = null, bool remoteControl = false)
+    public static async Task<ScreenCastPortal> OpenAsync(ScreenShareKind kind, CancellationToken ct, string? busAddress = null, bool remoteControl = false, string? currentDesktop = null)
     {
         if(remoteControl && kind!=ScreenShareKind.Screen)throw new InvalidOperationException("Remote control requires a full-screen share.");
         var portal = new ScreenCastPortal(new DBusConnection(busAddress ?? DBusAddress.Session ?? throw new InvalidOperationException("The desktop session bus is unavailable.")));
@@ -59,7 +60,15 @@ internal sealed partial class ScreenCastPortal : IAsyncDisposable
             if (streams.Count != 1) throw new IOException("The compositor did not return one selected screen or window.");
             var stream = streams.GetItem(0); portal.Node = stream.GetItem(0).GetUInt32();
             var properties = stream.GetItem(1).GetDictionary<string, VariantValue>();
-            if(properties.TryGetValue("size",out var size)){portal.LogicalWidth=size.GetItem(0).GetInt32();portal.LogicalHeight=size.GetItem(1).GetInt32();}
+            var hasLogicalSize = properties.TryGetValue("logical_size", out var size);
+            if (hasLogicalSize || properties.TryGetValue("size", out size))
+            {
+                portal.LogicalWidth = size.GetItem(0).GetInt32();
+                portal.LogicalHeight = size.GetItem(1).GetInt32();
+            }
+            // Mutter's legacy absolute pointer handler expects stream pixels.
+            portal.pointerUsesStreamPixels = !hasLogicalSize &&
+                (currentDesktop ?? Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP"))?.Split(':').Contains("GNOME", StringComparer.OrdinalIgnoreCase) == true;
             portal.monitorSource=!properties.TryGetValue("source_type",out var sourceType)||sourceType.GetUInt32()==1;
             if (properties.TryGetValue("pipewire-serial", out var serial)) portal.Serial = serial.GetUInt64();
             MessageBuffer request;

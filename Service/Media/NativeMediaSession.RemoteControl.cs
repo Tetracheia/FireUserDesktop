@@ -36,11 +36,13 @@ public sealed partial class NativeMediaSession
         InputRoundTripMs = inputRtt,
         HostUnavailableReason = control.LocalScope != null && !canHost
             ? OperatingSystem.IsLinux() && ScreenSources.IsWayland
-                ? waylandInput?.RemoteControlRequested==true ? "The desktop did not approve keyboard and pointer control for this screen. Stop sharing and request system permission again." : "Start a desktop screen share and approve the system keyboard and pointer permission."
+                ? waylandInput?.HasInputFailure == true ? WaylandInputFailedMessage
+                    : waylandInput?.RemoteControlRequested==true ? "The desktop did not approve keyboard and pointer control for this screen. Stop sharing and request system permission again." : "Start a desktop screen share and approve the system keyboard and pointer permission."
                 : "This share cannot host remote control. Share the supported primary desktop and allow operating-system input permissions."
             : null
     };
     public event Action<RemoteControlStatus>? RemoteControlChanged;
+    private const string WaylandInputFailedMessage = "The desktop stopped accepting remote input. Your screen is still shared. Restart sharing to allow control again.";
 
     private void StartData(CancellationToken ct)
     {
@@ -181,16 +183,16 @@ public sealed partial class NativeMediaSession
             if(!Connected||packet.Version!=1||!canHost||!control.Authorize(sender,packet)||packet.Input is not {} incoming)return;
             lastInputTick=Environment.TickCount64;input=incoming;
             if(packet.Type=="release")input=input with{Kind=3};
-            if(input.Kind==0){if(!RemoteControlPolicy.TryMapScreenPoint(input.X,input.Y,desktopWidth,desktopHeight,out var x,out var y))return;input=input with{X=x,Y=y};}
             portal=waylandInput;epoch=waylandGrantEpoch;
             if(portal==null)return; // A Wayland session never injects through X11/XTest.
+            if(input.Kind==0){if(!portal.TryMapFramePoint(input.X,input.Y,out var x,out var y))return;input=input with{X=x,Y=y};}
         }
         try
         {
             if((input.Kind is 1 or 6)&&input.PositionIncluded)
             {
-                if(!RemoteControlPolicy.TryMapScreenPoint(input.X,input.Y,desktopWidth,desktopHeight,out var px,out var py)){if(input.Down||input.Kind==6)return;}
-                else if(!await portal.ApplyInputAsync(input with{Kind=0,X=px,Y=py,DeltaX=0,DeltaY=0},epoch))throw new InvalidOperationException("The pointer position could not be applied.");
+                if(!portal.TryMapFramePoint(input.X,input.Y,out var px,out var py)){if(input.Down||input.Kind==6)return;}
+                else if(!await portal.ApplyInputAsync(input with{Kind=0,X=px,Y=py,Code=0,Down=false,PositionIncluded=false,DeltaX=0,DeltaY=0},epoch))return;
             }
             if(await portal.ApplyInputAsync(input,epoch))
             {
@@ -198,11 +200,7 @@ public sealed partial class NativeMediaSession
                 return;
             }
         }
-        catch { Error?.Invoke("The desktop stopped remote input. Request permission again."); }
-        lock(remoteLock)
-        {
-            if(ReferenceEquals(portal,waylandInput)&&epoch==waylandGrantEpoch){RevokeLocal();if(!portal.CanControl){canHost=false;SendHello();}RemoteControlChanged?.Invoke(CurrentControlStatus);}
-        }
+        catch when (portal.HasInputFailure) { /* The portal's failure event revokes the grants. */ }
     }
     private void ReleaseHostedInput()
     {
@@ -261,11 +259,25 @@ public sealed partial class NativeMediaSession
         {
             var oldController = control.Controller;
             RevokeLocal(); control.Sharing(sharing);
+            if (waylandInput != null) waylandInput.InputFailed -= OnWaylandInputFailed;
             waylandInput=sharing?portal:null;
+            if (waylandInput != null) waylandInput.InputFailed += OnWaylandInputFailed;
             canHost = sharing && portal==null && !(OperatingSystem.IsLinux()&&ScreenSources.IsWayland) && LiveKitNative.fu_input_supported() == 1 && LiveKitNative.fu_desktop_bounds(out desktopWidth, out desktopHeight) == 0 && RemoteControlPolicy.SupportsDesktopSource(devices,desktopWidth,desktopHeight);
-            if(OperatingSystem.IsLinux()&&ScreenSources.IsWayland&&sharing&&portal!=null){desktopWidth=portal.LogicalWidth;desktopHeight=portal.LogicalHeight;canHost=devices.ShareSource?.Kind==ScreenShareKind.Screen&&portal.CanControl;}
+            if(OperatingSystem.IsLinux()&&ScreenSources.IsWayland&&sharing&&portal!=null)
+                canHost=devices.ShareSource?.Kind==ScreenShareKind.Screen&&portal.CanControl&&portal.HasCaptureGeometry;
             if (oldController != null) QueuePacket(oldController, new RemotePacket("revoke"));
             SendHello(); RemoteControlChanged?.Invoke(CurrentControlStatus);
+        }
+    }
+    private void OnWaylandInputFailed()
+    {
+        lock (remoteLock)
+        {
+            if (waylandInput?.HasInputFailure != true || !canHost) return;
+            canHost = false;
+            RevokeLocal();
+            SendHello();
+            RemoteControlChanged?.Invoke(CurrentControlStatus);
         }
     }
     private void BroadcastOwnership()

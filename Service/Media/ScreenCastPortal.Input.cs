@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Tmds.DBus.Protocol;
@@ -11,14 +12,30 @@ internal sealed partial class ScreenCastPortal
 {
     private const string RemoteInterface="org.freedesktop.portal.RemoteDesktop";
     private bool remoteDesktop,monitorSource;
+    private bool pointerUsesStreamPixels;
+    private CaptureGeometry? captureGeometry;
+    private sealed record CaptureGeometry(int Width, int Height, double PixelAspect);
     private readonly SemaphoreSlim inputGate=new(1,1);
     private readonly HashSet<int> heldKeys=[],heldButtons=[];
     private long nextGrant,activeGrant;
+    private int inputFailed;
+    internal event Action? InputFailed;
+    internal bool HasInputFailure => Volatile.Read(ref inputFailed) != 0;
     public bool RemoteControlRequested=>remoteDesktop;
     public uint GrantedDevices {get;private set;}
     public int LogicalWidth {get;private set;}
     public int LogicalHeight {get;private set;}
-    public bool CanControl=>remoteDesktop&&!Closed&&monitorSource&&(GrantedDevices&3)==3&&LogicalWidth>0&&LogicalHeight>0;
+    internal bool HasCaptureGeometry => Volatile.Read(ref captureGeometry) != null;
+    internal void SetCaptureGeometry(int width, int height, double pixelAspect) =>
+        Volatile.Write(ref captureGeometry, width > 0 && height > 0 && double.IsFinite(pixelAspect) && pixelAspect > 0
+            ? new CaptureGeometry(width, height, pixelAspect) : null);
+    internal bool TryMapFramePoint(double x, double y, out double screenX, out double screenY)
+    {
+        screenX = screenY = 0;
+        return Volatile.Read(ref captureGeometry) is { } geometry &&
+            RemoteControlPolicy.TryMapScreenPoint(x, y, geometry.Width * geometry.PixelAspect, geometry.Height, out screenX, out screenY);
+    }
+    public bool CanControl=>remoteDesktop&&!Closed&&!HasInputFailure&&monitorSource&&(GrantedDevices&3)==3&&LogicalWidth>0&&LogicalHeight>0;
     public long EnableInput(){if(!CanControl)throw new InvalidOperationException("The desktop did not approve keyboard and pointer input for this screen.");var epoch=Interlocked.Increment(ref nextGrant);Volatile.Write(ref activeGrant,epoch);return epoch;}
     public void DisableInput(){Volatile.Write(ref activeGrant,0);_ = ReleaseInputAsync();}
     public async Task<bool> ApplyInputAsync(RemoteInput input,long epoch)
@@ -34,7 +51,15 @@ internal sealed partial class ScreenCastPortal
                 await AxisAsync(-input.DeltaX*120,-input.DeltaY*120);return true;
             }
             if(input.Kind==3){await ReleaseHeldCoreAsync();return true;}
-            if(input.Kind==0){await PointerAsync(input.X*(LogicalWidth-1),input.Y*(LogicalHeight-1));return true;}
+            if(input.Kind==0)
+            {
+                var geometry = Volatile.Read(ref captureGeometry);
+                if (pointerUsesStreamPixels && geometry == null) return false;
+                var width = pointerUsesStreamPixels ? geometry!.Width : LogicalWidth;
+                var height = pointerUsesStreamPixels ? geometry!.Height : LogicalHeight;
+                await PointerAsync(input.X * (width - 1), input.Y * (height - 1));
+                return true;
+            }
             var code=input.Kind==1?input.Code switch{1=>0x110,2=>0x111,3=>0x112,4=>0x113,5=>0x114,_=>-1}:input.Kind==2?EvdevKey(input.Code):-1;
             if(code<0)return false;
             var held=input.Kind==1?heldButtons:heldKeys;
@@ -44,21 +69,29 @@ internal sealed partial class ScreenCastPortal
             if(input.Down)held.Add(code);else held.Remove(code);
             return true;
         }
-        catch {Volatile.Write(ref activeGrant,0);Interlocked.Exchange(ref closed,1);throw;}
+        catch (Exception error) { FailInput(error); throw; }
         finally{inputGate.Release();}
     }
     public async Task ReleaseInputAsync()
     {
         await inputGate.WaitAsync();
         try{await ReleaseHeldCoreAsync();}
-        catch{Volatile.Write(ref activeGrant,0);Interlocked.Exchange(ref closed,1);heldKeys.Clear();heldButtons.Clear();}
+        catch (Exception error) { FailInput(error); heldKeys.Clear(); heldButtons.Clear(); }
         finally{inputGate.Release();}
     }
     private async Task ReleaseHeldCoreAsync()
     {
-        foreach(var code in heldKeys)await NotifyAsync("NotifyKeyboardKeycode",code,0);
-        foreach(var code in heldButtons)await NotifyAsync("NotifyPointerButton",code,0);
+        await Task.WhenAll(heldKeys.Select(code => NotifyAsync("NotifyKeyboardKeycode", code, 0))
+            .Concat(heldButtons.Select(code => NotifyAsync("NotifyPointerButton", code, 0))));
         heldKeys.Clear();heldButtons.Clear();
+    }
+    private void FailInput(Exception error)
+    {
+        // A rejected input method doesn't close the compositor's capture session.
+        Volatile.Write(ref activeGrant, 0);
+        if (Interlocked.Exchange(ref inputFailed, 1) != 0 || Closed) return;
+        Console.Error.WriteLine($"Wayland remote input disabled: {error.GetType().Name}{(error is DBusErrorReplyException reply ? " (" + reply.ErrorName + ")" : "")}.");
+        InputFailed?.Invoke();
     }
     private Task NotifyAsync(string method,int code,uint state)
     {

@@ -1,6 +1,10 @@
 {
   "locale": "en",
   "messages": {
+    "The desktop stopped accepting remote input. Your screen is still shared. Restart sharing to allow control again.": "The desktop stopped accepting remote input. Your screen is still shared. Restart sharing to allow control again.",
+    "Copy from remote computer": "Copy from remote computer",
+    "Paste to remote computer": "Paste to remote computer",
+    "Open remote context menu": "Open remote context menu",
     "Pin sidebar": "Pin sidebar",
     "Remote files copied. Paste them to start the transfer.": "Remote files copied. Paste them to start the transfer.",
     "Unpin sidebar": "Unpin sidebar",
